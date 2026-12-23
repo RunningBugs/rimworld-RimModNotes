@@ -7,12 +7,17 @@ RimWorld 1.6 / 1.7 beta MOD：模仿原版成瘾品方案体系的**通用携带
 
 1. 分配页签 → 每个小人都有「携带方案」下拉框；表头按钮「管理携带方案」打开管理弹窗。
 2. 模组选项 →「携带方案 Carry Policy」→「设置跨存档默认携带方案」可预设跨存档方案（新开存档时自动深拷贝带入，不修改已有旧存档；未加载模组的条目以灰色保留，切回模组后自动恢复）。
-3. 管理弹窗（仿原版方案弹窗）：
-   - 左侧方案列表：新建 / 删除 / 复制 / 重命名 / 设为默认；
-   - 内容区双栏：**左=携带清单**（图标+名称+数量+≈件数+删除），**右=可选项**
-     （类别下拉 + 搜索跨类目 + 多选 + 「添加所选」批量加入）；
-   - 默认方案为空（什么都不带），对原版行为零影响。
-3. 可选范围 = 一切能进背包的物品（Item 且可搬运；尸体除外）。
+3. 左侧管理方案，中间设置数量。右侧勾选后立即更新清单，可连续勾选多项。初始默认方案为空。
+4. 右侧可搜索类别名、物品名、模组名或 defName。点类别右侧的箭头浏览子类别和单品，「全部物品」也能找到没有分类的可搬运物品。建筑和尸体不在可选范围内。
+
+## 整类与单品
+
+- 在右侧勾选「医疗药品」，中间会加入一行「任意药品」。填 3 件时，1 件草药加 2 件医药即可达标。勾选「食物」会合计各类食物的营养，包含生食。只想带做好的饭菜可勾选「烹饪食品」。
+- 点中间的「筛选」调整该行允许的品种。可以勾选整个子类别，也能打开子类逐项修改。搜索后「全选」和「全不选」只作用于当前结果。点「完成」返回原来的列表，按 Esc 依次退出搜索、返回上一级。
+- 类别旁的横线表示只允许其中一部分。全部取消时，橙色的 0/N 表示暂不补货。勾回物品即可恢复原数量。
+- 需要特别保证至少 1 件草药时，再单独勾选草药。单品优先补货，其次补子类，最后补大类。同一件草药同时计入所有允许它的条目。排除某物品只影响正在编辑的类别。
+- 整类按游戏当前的类别归属匹配。存档记录类别和手动排除的物品 defName，启用新模组时同类新物品会自动加入。整批排除子类时记录该子类当时已有的物品。
+- 局内方案和跨存档默认方案都支持整类、排除项及独立复制。旧存档已有的单品数量和小人指派不需要迁移。
 
 ## 「份」的定义（重要）
 
@@ -25,7 +30,7 @@ RimWorld 1.6 / 1.7 beta MOD：模仿原版成瘾品方案体系的**通用携带
   大食量种族（mod 种族/基因）1 份对应的营养更多，自动多带；
 - 非食物条目的数量就是件数（如草药 5 = 带 5 个）。
 
-UI 行内的 `≈N件` 为按普通小人的估算值；列头悬停有完整说明。
+食物整类按「食物」及其子类别识别，合计仍然新鲜且有营养的物品，补货时根据实际找到的物品向上取整。含多种物品的非食物类（如制成品）按件计算。单品行的 `≈N件` 为按普通小人的估算值，悬停列头可查看说明。
 
 ## 营养膏
 
@@ -36,22 +41,29 @@ UI 行内的 `≈N件` 为按普通小人的估算值；列头悬停有完整说
 
 ## 行为实现
 
-- `JobGiver_CarryPolicy` XML插入Humanlike，优先取现成库存，缺少才找真实膏机。显式携带清单不受能否/愿否食用门控；使用重量/可达/预留检查。无缺口300~600 ticks短间隔，有缺口但找不到2500~5000长退避；节流表每局新建。
-- `Pawn_InventoryTracker.FirstUnloadableThing` getter Prefix：完整扫描，合并原药物/库存/食物保留量与携带配额，取最大值，不跳过后续真正需卸载货物。
+- `JobGiver_CarryPolicy` XML插入Humanlike，优先取现成库存，缺少才找最近的可用营养膏机。显式携带清单不受能否/愿否食用门控；使用重量/可达/预留检查。数量耗尽（非食物为 0 件，食物不足半份）时全图补满；仍有余量时仅在 Mod 设置的顺路补货距离内（默认 20 格，可设为 0 关闭）补满。无缺口或仅因距离太远跳过时走 300~600 ticks 短间隔，全图搜索仍找不到货走 2500~5000 长退避；节流表每局新建。
+- `Pawn_InventoryTracker.FirstUnloadableThing` getter Prefix：完整扫描，先算原版允许卸下的数量，再限制到移除后仍满足单品、整类要求的件数，继续检查后续可卸载货物。
 - `JobGiver_DropUnusedInventory.Drop` Prefix：不足或等于配额不丢，超额仅丢超出部分；没有第三个ShouldKeepDrug补丁。
 
-## 构建
+## 构建与测试
+
+在项目隔离的 .NET 和 NuGet 环境中，从模组根目录执行。
 
 ```
-cd 1.6/Source && dotnet build CarryPolicy.csproj -c Release
+dotnet build 1.6/Source/CarryPolicy.csproj -c Release
+dotnet build 1.7/Source/CarryPolicy.csproj -c Release
+dotnet run --project Tests/1.7/DataChecks/DataChecks.csproj -c Release
+dotnet build Tests/1.7/Mod81Checks.csproj -c Release
 ```
 
-输出到 `1.6/Assemblies/CarryPolicy.dll`。依赖 NuGet：`Krafs.Rimworld.Ref 1.6.*`、`Lib.Harmony 2.3.1.1`。
+两版分别输出到各自的 `Assemblies/CarryPolicy.dll`。1.6 依赖 `Krafs.Rimworld.Ref 1.6.*` 与 `Lib.Harmony 2.3.1.1`。1.7 使用 net10.0、`Krafs.Rimworld.Ref 1.7.4977-alpha.1` 与 `Lib.Harmony 3.0.0-rc.2`。
+
+`DataChecks` 使用本机 RW/17 快照验证单品和类别的保存、复制、缺失模组与跨存档行为。`Mod81Checks.Run(map)` 需要在独立测试游戏中执行，检查真实补货任务、混合食物营养、药品合计、筛选例外、卸货与营养膏机。不要在玩家存档运行测试夹具。
 
 ## UI 原型
 
 `sim/carry_policy_dialog_sim.py`（[rimworld-imgui-sim](../../rimworld-imgui-sim)）渲染的弹窗原型图
-在 `sim/out/`，布局常量与 C# 实现对应；`vision_review.py` 用 OpenRouter 视觉模型做 UI 审查。
+在 `sim/out/`，`sim/verify_layout.py` 检查 1×、2× 的文字宽度和边界。原型只检查布局，实际点击和游戏字体需在游戏里验证。
 
 ## 已知边界 / 后续计划
 
@@ -60,6 +72,6 @@ cd 1.6/Source && dotnet build CarryPolicy.csproj -c Release
 - 取膏一次一份；
 - 未特别处理 mutant `disablePolicies`（食尸鬼等仍可指派方案）。
 
-## 1.7 beta 构建与验证
+## 整类筛选的验证范围
 
-`1.7/Source/CarryPolicy.csproj`使用net10.0、固定Krafs.Rimworld.Ref 1.7.4977-alpha.1与Lib.Harmony 3.0.0-rc.2，产物 `1.7/Assemblies/CarryPolicy.dll`。旧1.6保持。实际验证范围/日志/API/保存重载限制见 `UPGRADE-1.7.md`。sim只为UI原型，不证明真实游戏交互；本轮不调用外部视觉服务。
+RimWorld 1.7.5041 rev1065 实机验证了局内和主菜单编辑器、中文和英文、1024×768 紧凑布局、125% 界面缩放、1,200 种额外测试物品、旧版单品存档升级与新版存档重载。1.6 已构建，尚未在 1.6 客户端运行。早期移植记录见 [UPGRADE-1.7.md](UPGRADE-1.7.md)。

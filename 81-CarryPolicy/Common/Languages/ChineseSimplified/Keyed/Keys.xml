@@ -1,25 +1,58 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
 	<CarryPolicyTitle>管理携带方案</CarryPolicyTitle>
-	<CarryPolicyTip>为殖民地配置通用携带清单，在「分配」页签中指派给小人。食物数量单位是「份」而非「个」：1份=普通小人一顿的量。</CarryPolicyTip>
+	<CarryPolicyTip>在右侧勾选类别或单品，在清单中设置数量。整类合计携带，食物按份计算，其他物品按件计算。</CarryPolicyTip>
 	<CarryPolicy>携带方案</CarryPolicy>
 	<DefaultCarryPolicy>默认携带方案</DefaultCarryPolicy>
 	<CarryPolicyInUse>{0}正在使用该方案。</CarryPolicyInUse>
 	<ManageCarryPolicies>管理携带方案</ManageCarryPolicies>
-	<NoCarryEntries>清单为空。在右侧勾选物品后点击「添加所选」。</NoCarryEntries>
-	<ClearAllCarryEntries>清除全部</ClearAllCarryEntries>
-	<CarryNameColumnLabel>物品</CarryNameColumnLabel>
+	<NoCarryEntries>携带清单为空</NoCarryEntries>
+	<ClearAllCarryEntries>清空清单</ClearAllCarryEntries>
+	<CarryNameColumnLabel>携带清单</CarryNameColumnLabel>
 	<CarryCountColumnLabel>数量</CarryCountColumnLabel>
-	<CarryEstimateColumnLabel>≈件数(按普通小人)</CarryEstimateColumnLabel>
-	<CarryCountDesc>「份」不等于「个」。
+	<CarryEstimateColumnLabel>单位</CarryEstimateColumnLabel>
+	<CarryCountDesc>同一类别共用一个数量。比如药品 3 件中可以有 1 件草药和 2 件医药。单独要求的草药也计入允许草药的类别。
 
 食物条目的 1 份 = 普通成年人一顿饭的量（0.9 营养，约可维持 13.5 小时）。饥饿消耗更快的种族或个体（mod 种族、基因等）会自动按比例携带更多件数。
 
 非食物条目的数量就是件数。</CarryCountDesc>
 	<CarryItemsShort>件</CarryItemsShort>
-	<CarrySelectedCount>已选 {0} 项</CarrySelectedCount>
-	<AddSelectedCarryItems>添加所选</AddSelectedCarryItems>
-	<AlreadyInCarryList>已添加</AlreadyInCarryList>
+	<CarrySelectedCount>共 {0} 项</CarrySelectedCount>
+	<CarryEmptyHint>在右侧勾选类别或单品即可添加</CarryEmptyHint>
+	<CarryClearConfirm>清空「{0}」的携带清单？</CarryClearConfirm>
+	<CarryPortions>份</CarryPortions>
+	<CarryEstimatedPieces>份 ≈ {0} 件</CarryEstimatedPieces>
+	<CarryFilter>筛选</CarryFilter>
+	<CarryAnyCategory>任意{0}</CarryAnyCategory>
+	<CarryAnyMedicine>任意药品</CarryAnyMedicine>
+	<CarryAnyFood>任意食物</CarryAnyFood>
+	<CarryAnyProduct>任意制成品</CarryAnyProduct>
+	<CarryScopeTip>{0}，已允许 {1} 种。点击筛选可排除物品。</CarryScopeTip>
+	<CarryEmptyScopeTip>{0}，已允许 {1} 种。此项暂停补货，点击筛选可重新勾选物品。</CarryEmptyScopeTip>
+	<CarrySearchAll>搜索类别、物品或模组</CarrySearchAll>
+	<CarrySearchWithin>搜索物品或模组</CarrySearchWithin>
+	<CarryCommonCategories>常用类别</CarryCommonCategories>
+	<CarryOtherCategories>其他类别</CarryOtherCategories>
+	<CarryChildCategories>子类别</CarryChildCategories>
+	<CarryCategoryResults>类别</CarryCategoryResults>
+	<CarryIndividualItems>单独携带 · {0} 种</CarryIndividualItems>
+	<CarryIncludedItems>勾选允许的物品 · {0} 种</CarryIncludedItems>
+	<CarryTypeCount>{0} 种</CarryTypeCount>
+	<CarryBrowseItems>查看「{0}」中的物品，可逐项设置数量。</CarryBrowseItems>
+	<CarryBrowseFilter>在「{0}」中挑选允许携带的物品。</CarryBrowseFilter>
+	<CarryCategoryTip>勾选后整类共用一个数量，包含子类别。点击右侧箭头可挑选单品。</CarryCategoryTip>
+	<CarrySubgroupTip>勾选或排除此子类别中的所有物品。</CarrySubgroupTip>
+	<CarryNoResults>没有找到匹配的物品或类别</CarryNoResults>
+	<CarryBack>返回</CarryBack>
+	<CarryShowItems>全部物品</CarryShowItems>
+	<CarryShowHome>全部类别</CarryShowHome>
+	<CarryBrowseHint>点击右侧箭头查看单品</CarryBrowseHint>
+	<CarryLiveHint>勾选后立即更新清单</CarryLiveHint>
+	<CarryEditingScope>筛选 · {0}</CarryEditingScope>
+	<CarrySelectAll>全选</CarrySelectAll>
+	<CarrySelectNone>全不选</CarrySelectNone>
+	<CarryFilterBulkTip>只修改当前筛选结果，不影响其他物品。</CarryFilterBulkTip>
+	<CarryDone>完成</CarryDone>
 	<CarryPolicySettingsCategory>携带方案 Carry Policy</CarryPolicySettingsCategory>
 	<CrossSaveCarryPoliciesDesc>配置新存档默认自带的携带方案列表（带 * 的为新存档默认方案）。这些方案仅在创建新存档时自动写入，不会修改已有存档。
 
@@ -28,7 +61,11 @@
 	<CrossSaveCarryPoliciesSummaryEmpty>当前尚未自定义跨存档方案（新存档将创建 1 条空白的「默认携带方案」）。</CrossSaveCarryPoliciesSummaryEmpty>
 	<ConfigureCrossSaveCarryPolicies>设置跨存档默认携带方案</ConfigureCrossSaveCarryPolicies>
 	<CrossSaveCarryPolicyTitle>管理跨存档默认携带方案</CrossSaveCarryPolicyTitle>
-	<CrossSaveCarryPolicyTip>配置新存档默认自带的携带方案，不会修改已有存档。食物数量单位是「份」而非「个」：1份=普通小人一顿的量。</CrossSaveCarryPolicyTip>
+	<CrossSaveCarryPolicyTip>这些方案只用于新存档。勾选整类后共用一个数量，可在清单中筛选物品。</CrossSaveCarryPolicyTip>
 	<CarryPolicyMissingThing>未加载：{0}</CarryPolicyMissingThing>
 	<CarryPolicyMissingShort>未加载</CarryPolicyMissingShort>
+	<PartialRestockDistanceLabel>有余量时的顺路补货距离：{0}</PartialRestockDistanceLabel>
+	<PartialRestockDistanceValue>{0} 格</PartialRestockDistanceValue>
+	<PartialRestockDistanceDisabled>0 格（仅耗尽时补货）</PartialRestockDistanceDisabled>
+	<PartialRestockDistanceDesc>背包中仍有余量时（非食物数量不为 0，食物不少于半份），仅在距离补给点该格数内顺路补满，避免在远处频繁折返；耗尽后不限距离全图补货。设为 0 则仅在耗尽后补货。</PartialRestockDistanceDesc>
 </LanguageData>

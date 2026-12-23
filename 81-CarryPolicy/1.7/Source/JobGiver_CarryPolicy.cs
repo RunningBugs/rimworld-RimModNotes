@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using RimWorld;
 using UnityEngine;
 using Verse;
@@ -44,65 +45,115 @@ public class JobGiver_CarryPolicy : ThinkNode_JobGiver
 			ScheduleNextCheck(pawn, longCooldown: false);
 			return null;
 		}
-		bool deficiency = false;
-		foreach (CarryPolicyEntry entry in carryPolicy.entries)
+		bool fullMapDeficiency = false;
+		// 先满足明确指定的物品，再满足子类、父类，避免先拿到宽泛类别里的替代品。
+		IEnumerable<CarryPolicyEntry> ordered = carryPolicy.entries;
+		if (carryPolicy.Count > 1 && carryPolicy.entries.Any(e => e?.category != null))
 		{
-			if (entry?.thing == null)
+			ordered = carryPolicy.entries.OrderByDescending(e => e?.category?.treeNode?.nestDepth ?? int.MaxValue);
+		}
+		foreach (CarryPolicyEntry entry in ordered)
+		{
+			if (entry?.Target == null || entry.count <= 0f) continue;
+			var quota = new CarryQuota(entry, pawn);
+			if (!quota.NeedsRestock) continue;
+			// 全部被排除或对应模组停用时，跳过寻路，避免让其他条目一起长时间退避。
+			if (entry.category != null && !entry.category.DescendantThingDefs.Any(entry.Matches)) continue;
+			bool needsFullMap = quota.NeedsFullMap(pawn);
+			float maxDistance = needsFullMap
+				? 9999f
+				: Mathf.Max(0, CarryPolicyModHandle.Settings?.partialRestockDistance ?? CarryPolicySettings.DefaultPartialRestockDistance);
+			if (!needsFullMap && maxDistance <= 0f)
 			{
 				continue;
 			}
-			int num = CarryPolicyUtility.TargetCount(entry, pawn) - pawn.inventory.Count(entry.thing);
-			if (num <= 0)
-			{
-				continue;
-			}
-			deficiency = true;
 			// 优先拿地图上现成的（含库存里已储存的营养膏），找不到才去营养膏机现场取
-			Job job = TryTakeInventoryJob(pawn, entry, num) ?? TryDispenserJob(pawn, entry.thing);
+			Job job = TryTakeInventoryJob(pawn, quota, maxDistance) ?? TryDispenserJob(pawn, entry, maxDistance);
 			if (job != null)
 			{
 				return job;
 			}
+			// 只有全图搜索仍找不到货才触发长退避；仅有余量但当前距离仓库较远时走短间隔，回到附近能及时顺路补满
+			if (needsFullMap)
+			{
+				fullMapDeficiency = true;
+			}
 		}
-		ScheduleNextCheck(pawn, deficiency);
+		ScheduleNextCheck(pawn, fullMapDeficiency);
 		return null;
 	}
 
-	private Job TryDispenserJob(Pawn pawn, ThingDef def)
+	private Job TryDispenserJob(Pawn pawn, CarryPolicyEntry entry, float maxDistance)
 	{
+		float maxDistSq = maxDistance * maxDistance;
+		Building_NutrientPasteDispenser bestDispenser = null;
+		float bestDistSq = float.MaxValue;
 		foreach (Building_NutrientPasteDispenser item in pawn.Map.listerBuildings.AllBuildingsColonistOfClass<Building_NutrientPasteDispenser>())
 		{
-			if (item.DispensableDef != def || !item.CanDispenseNow || !pawn.CanReserve(item) || !pawn.CanReach(item, PathEndMode.Touch, Danger.Some))
+			if (!entry.Matches(item.DispensableDef) || !item.CanDispenseNow || item.IsForbidden(pawn)
+				|| item.DispensableDef.GetStatValueAbstract(StatDefOf.Mass) > MassUtility.FreeSpace(pawn))
 			{
 				continue;
 			}
-			Job job = JobMaker.MakeJob(CarryPolicyDefOf.CarryPolicyTakeFromDispenser, item);
-			return job;
+			float distSq = item.OccupiedRect().ClosestCellTo(pawn.Position).DistanceToSquared(pawn.Position);
+			if (distSq > maxDistSq || distSq >= bestDistSq)
+			{
+				continue;
+			}
+			if (!pawn.CanReserve(item) || !pawn.CanReach(item, PathEndMode.Touch, Danger.Some))
+			{
+				continue;
+			}
+			bestDispenser = item;
+			bestDistSq = distSq;
 		}
-		return null;
+		if (bestDispenser == null)
+		{
+			return null;
+		}
+		return JobMaker.MakeJob(CarryPolicyDefOf.CarryPolicyTakeFromDispenser, bestDispenser);
 	}
 
-	private Job TryTakeInventoryJob(Pawn pawn, CarryPolicyEntry entry, int wanted)
+	// 只做一次区域搜索。回退到全图时用游戏已有的按 def 索引，避免为每件
+	// 不相干的物品做可达性检查，或为每个模组物品各跑一次寻路。
+	private static IEnumerable<Thing> CategoryStock(Map map, CarryPolicyEntry entry)
 	{
-		// 不做任何"能不能吃/想不想吃"门控：方案是玩家显式指定的携带清单，想带什么就带什么
-		Thing thing = GenClosest.ClosestThingReachable(pawn.Position, pawn.Map, ThingRequest.ForDef(entry.thing), PathEndMode.ClosestTouch, TraverseParms.For(pawn, Danger.Some), 9999f, (Thing t) => !t.IsForbidden(pawn) && pawn.CanReserve(t, 10, Mathf.Min(t.stackCount, wanted)));
-		if (thing == null)
+		foreach (ThingDef def in entry.category.DescendantThingDefs)
 		{
-			return null;
+			if (!entry.Matches(def)) continue;
+			foreach (Thing stack in map.listerThings.ThingsMatching(ThingRequest.ForDef(def)))
+			{
+				yield return stack;
+			}
 		}
-		int num = Mathf.Min(wanted, thing.stackCount);
-		float statValue = thing.GetStatValue(StatDefOf.Mass);
-		if (statValue > 0.0001f)
+	}
+
+	private static Job TryTakeInventoryJob(Pawn pawn, CarryQuota quota, float maxDistance)
+	{
+		CarryPolicyEntry entry = quota.Entry;
+		float space = MassUtility.FreeSpace(pawn);
+		int PickupCount(Thing t)
 		{
-			float num2 = MassUtility.Capacity(pawn) - MassUtility.GearAndInventoryMass(pawn);
-			num = Mathf.Min(num, Mathf.FloorToInt(num2 / statValue));
+			int wanted = Mathf.Min(t.stackCount, quota.Wanted(t.def));
+			float mass = t.GetStatValue(StatDefOf.Mass);
+			return mass > 0.0001f ? Mathf.Min(wanted, Mathf.FloorToInt(space / mass)) : wanted;
 		}
-		if (num <= 0)
+
+		bool CanTake(Thing t)
 		{
-			return null;
+			if (!CarryQuota.Counts(entry, t) || t.IsForbidden(pawn)) return false;
+			int count = PickupCount(t);
+			return count > 0 && pawn.CanReserve(t, 10, count);
 		}
+
+		ThingRequest request = entry.thing != null ? ThingRequest.ForDef(entry.thing)
+			: ThingRequest.ForGroup(ThingRequestGroup.HaulableEver);
+		Thing thing = GenClosest.ClosestThingReachable(pawn.Position, pawn.Map, request,
+			PathEndMode.ClosestTouch, TraverseParms.For(pawn, Danger.Some), maxDistance, CanTake,
+			entry.category == null ? null : CategoryStock(pawn.Map, entry));
+		if (thing == null) return null;
 		Job job = JobMaker.MakeJob(JobDefOf.TakeInventory, thing);
-		job.count = num;
+		job.count = PickupCount(thing);
 		return job;
 	}
 

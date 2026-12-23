@@ -1,25 +1,58 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
 	<CarryPolicyTitle>Manage carry policies</CarryPolicyTitle>
-	<CarryPolicyTip>Configure shared carry lists and assign them to colonists in the Assign tab. Food amounts are in portions, not items: one portion is what an average adult eats in one meal.</CarryPolicyTip>
+	<CarryPolicyTip>Check categories or items on the right, then set amounts. Each category shares one total. Food is measured in portions.</CarryPolicyTip>
 	<CarryPolicy>carry policy</CarryPolicy>
 	<DefaultCarryPolicy>Default carry policy</DefaultCarryPolicy>
 	<CarryPolicyInUse>{0} is using this policy.</CarryPolicyInUse>
 	<ManageCarryPolicies>Manage carry policies</ManageCarryPolicies>
-	<NoCarryEntries>Empty. Check items on the right and press "Add selected".</NoCarryEntries>
-	<ClearAllCarryEntries>Clear all</ClearAllCarryEntries>
-	<CarryNameColumnLabel>Item</CarryNameColumnLabel>
+	<NoCarryEntries>No items yet</NoCarryEntries>
+	<ClearAllCarryEntries>Clear list</ClearAllCarryEntries>
+	<CarryNameColumnLabel>Carry list</CarryNameColumnLabel>
 	<CarryCountColumnLabel>Amount</CarryCountColumnLabel>
-	<CarryEstimateColumnLabel>~items (avg)</CarryEstimateColumnLabel>
-	<CarryCountDesc>Portion is not the same as one item.
+	<CarryEstimateColumnLabel>Unit</CarryEstimateColumnLabel>
+	<CarryCountDesc>A category shares one minimum. Three medicines could be one herbal and two industrial. A specific item counts toward every category that allows it.
 
 For food, one portion is what an average adult eats in a single meal (0.9 nutrition, lasts about 13.5 hours). Pawns that get hungry faster (modded races, genes, ...) automatically carry proportionally more items.
 
 For non-food items the amount is a plain item count.</CarryCountDesc>
-	<CarryItemsShort>x</CarryItemsShort>
-	<CarrySelectedCount>{0} selected</CarrySelectedCount>
-	<AddSelectedCarryItems>Add selected</AddSelectedCarryItems>
-	<AlreadyInCarryList>added</AlreadyInCarryList>
+	<CarryItemsShort>items</CarryItemsShort>
+	<CarrySelectedCount>Total entries · {0}</CarrySelectedCount>
+	<CarryEmptyHint>Check a category or item on the right to add it.</CarryEmptyHint>
+	<CarryClearConfirm>Clear the carry list for “{0}”?</CarryClearConfirm>
+	<CarryPortions>portions</CarryPortions>
+	<CarryEstimatedPieces>portions ≈ {0} items</CarryEstimatedPieces>
+	<CarryFilter>Filter</CarryFilter>
+	<CarryAnyCategory>Any {0}</CarryAnyCategory>
+	<CarryAnyMedicine>Any medicine</CarryAnyMedicine>
+	<CarryAnyFood>Any food</CarryAnyFood>
+	<CarryAnyProduct>Any product</CarryAnyProduct>
+	<CarryScopeTip>{0} · {1} types allowed. Click to exclude items.</CarryScopeTip>
+	<CarryEmptyScopeTip>{0} · {1} types allowed. Restocking is paused. Click Filter to allow items.</CarryEmptyScopeTip>
+	<CarrySearchAll>Search categories, items or mods</CarrySearchAll>
+	<CarrySearchWithin>Search items or mods</CarrySearchWithin>
+	<CarryCommonCategories>Common categories</CarryCommonCategories>
+	<CarryOtherCategories>Other categories</CarryOtherCategories>
+	<CarryChildCategories>Subcategories</CarryChildCategories>
+	<CarryCategoryResults>Categories</CarryCategoryResults>
+	<CarryIndividualItems>Individual items · {0}</CarryIndividualItems>
+	<CarryIncludedItems>Choose allowed items · {0}</CarryIncludedItems>
+	<CarryTypeCount>{0} types</CarryTypeCount>
+	<CarryBrowseItems>Browse {0} and set separate amounts for individual items.</CarryBrowseItems>
+	<CarryBrowseFilter>Choose which items to allow in {0}.</CarryBrowseFilter>
+	<CarryCategoryTip>Check to set a shared amount including subcategories. Click the arrow to browse individual items.</CarryCategoryTip>
+	<CarrySubgroupTip>Include or exclude all items in this subcategory.</CarrySubgroupTip>
+	<CarryNoResults>No matching categories or items</CarryNoResults>
+	<CarryBack>Back</CarryBack>
+	<CarryShowItems>All items</CarryShowItems>
+	<CarryShowHome>All categories</CarryShowHome>
+	<CarryBrowseHint>Click an arrow to browse items.</CarryBrowseHint>
+	<CarryLiveHint>Changes apply immediately.</CarryLiveHint>
+	<CarryEditingScope>Filter · {0}</CarryEditingScope>
+	<CarrySelectAll>Select all</CarrySelectAll>
+	<CarrySelectNone>Select none</CarrySelectNone>
+	<CarryFilterBulkTip>Only changes the current search results.</CarryFilterBulkTip>
+	<CarryDone>Done</CarryDone>
 	<CarryPolicySettingsCategory>Carry Policy</CarryPolicySettingsCategory>
 	<CrossSaveCarryPoliciesDesc>Configure the default carry policies copied into new saves (the policy marked with * becomes the new save's default). Existing saves are never modified.
 
@@ -28,7 +61,11 @@ Items from currently unloaded mods are kept in grey and will restore automatical
 	<CrossSaveCarryPoliciesSummaryEmpty>No custom cross-save policies configured yet (new saves will start with one empty default policy).</CrossSaveCarryPoliciesSummaryEmpty>
 	<ConfigureCrossSaveCarryPolicies>Configure default carry policies</ConfigureCrossSaveCarryPolicies>
 	<CrossSaveCarryPolicyTitle>Manage default carry policies</CrossSaveCarryPolicyTitle>
-	<CrossSaveCarryPolicyTip>Configure default carry lists copied into new saves (existing saves are untouched). Food amounts are in portions: 1 portion = 1 meal for an average adult.</CrossSaveCarryPolicyTip>
+	<CrossSaveCarryPolicyTip>These policies apply to new saves only. Each checked category shares one total. Use Filter to exclude items.</CrossSaveCarryPolicyTip>
 	<CarryPolicyMissingThing>Unloaded: {0}</CarryPolicyMissingThing>
 	<CarryPolicyMissingShort>unloaded</CarryPolicyMissingShort>
+	<PartialRestockDistanceLabel>Nearby top-up distance when non-empty: {0}</PartialRestockDistanceLabel>
+	<PartialRestockDistanceValue>{0} cells</PartialRestockDistanceValue>
+	<PartialRestockDistanceDisabled>0 cells (restock only when empty)</PartialRestockDistanceDisabled>
+	<PartialRestockDistanceDesc>When a pawn still has stock left (non-food count > 0, or food at least half a portion), top-ups only trigger within this distance so pawns do not walk across the map after eating one meal. Once depleted, pawns restock from anywhere on the map. Set to 0 to only restock when depleted.</PartialRestockDistanceDesc>
 </LanguageData>

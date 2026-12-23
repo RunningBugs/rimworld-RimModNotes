@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using RimWorld;
+using UnityEngine;
 using Verse;
 
 namespace _CarryPolicy;
@@ -8,12 +9,44 @@ public class CrossSaveCarryEntryRecord : IExposable
 {
 	public string thing;
 
+	public string category;
+
+	public HashSet<string> excluded;
+
 	public float count = 1f;
 
 	public void ExposeData()
 	{
 		Scribe_Values.Look(ref thing, "thing");
+		Scribe_Values.Look(ref category, "category");
+		if (!category.NullOrEmpty())
+		{
+			Scribe_Collections.Look(ref excluded, "excluded", LookMode.Value);
+		}
 		Scribe_Values.Look(ref count, "count", 1f);
+	}
+
+	public CarryPolicyEntry Resolve()
+	{
+		if (!category.NullOrEmpty() && category != "null")
+		{
+			var def = DefDatabase<ThingCategoryDef>.GetNamedSilentFail(category);
+			return new CarryPolicyEntry
+			{
+				category = def,
+				unloadedCategoryName = def == null ? category : null,
+				excluded = excluded,
+				count = count
+			};
+		}
+		if (thing.NullOrEmpty() || thing == "null") return null;
+		var item = DefDatabase<ThingDef>.GetNamedSilentFail(thing);
+		return new CarryPolicyEntry
+		{
+			thing = item,
+			unloadedDefName = item == null ? thing : null,
+			count = count
+		};
 	}
 }
 
@@ -39,12 +72,19 @@ public class CrossSaveCarryPolicyRecord : IExposable
 
 public class CarryPolicySettings : ModSettings
 {
+	public const int DefaultPartialRestockDistance = 20;
+
+	public const int MaxPartialRestockDistance = 100;
+
+	public int partialRestockDistance = DefaultPartialRestockDistance;
+
 	public List<CarryPolicy> defaultPolicies = new List<CarryPolicy>();
 
 	private List<CrossSaveCarryPolicyRecord> scribedRecords;
 
 	public override void ExposeData()
 	{
+		Scribe_Values.Look(ref partialRestockDistance, "partialRestockDistance", DefaultPartialRestockDistance);
 		if (Scribe.mode == LoadSaveMode.Saving)
 		{
 			scribedRecords = new List<CrossSaveCarryPolicyRecord>();
@@ -69,14 +109,17 @@ public class CarryPolicySettings : ModSettings
 							{
 								continue;
 							}
-							string defName = entry.thing != null ? entry.thing.defName : entry.unloadedDefName;
-							if (defName.NullOrEmpty())
+							string defName = entry.thing?.defName ?? entry.unloadedDefName;
+							string categoryName = entry.category?.defName ?? entry.unloadedCategoryName;
+							if (defName.NullOrEmpty() && categoryName.NullOrEmpty())
 							{
 								continue;
 							}
 							rec.entries.Add(new CrossSaveCarryEntryRecord
 							{
 								thing = defName,
+								category = categoryName,
+								excluded = entry.excluded,
 								count = entry.count
 							});
 						}
@@ -95,6 +138,7 @@ public class CarryPolicySettings : ModSettings
 		}
 		if (Scribe.mode == LoadSaveMode.PostLoadInit)
 		{
+			partialRestockDistance = Mathf.Clamp(partialRestockDistance, 0, MaxPartialRestockDistance);
 			defaultPolicies = new List<CarryPolicy>();
 			if (scribedRecords != null)
 			{
@@ -113,17 +157,8 @@ public class CarryPolicySettings : ModSettings
 					{
 						foreach (CrossSaveCarryEntryRecord entryRec in rec.entries)
 						{
-							if (entryRec == null || entryRec.thing.NullOrEmpty() || entryRec.thing == "null")
-							{
-								continue;
-							}
-							ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail(entryRec.thing);
-							policy.entries.Add(new CarryPolicyEntry
-							{
-								thing = def,
-								unloadedDefName = def == null ? entryRec.thing : null,
-								count = entryRec.count
-							});
+							CarryPolicyEntry entry = entryRec?.Resolve();
+							if (entry != null) policy.entries.Add(entry);
 						}
 					}
 					defaultPolicies.Add(policy);

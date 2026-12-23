@@ -1,350 +1,185 @@
 using System.Collections.Generic;
-using System.Linq;
 using RimWorld;
 using UnityEngine;
 using Verse;
+using static _CarryPolicy.CarryPicker;
 
 namespace _CarryPolicy;
 
 public abstract class Dialog_ManageCarryPoliciesBase : Dialog_ManagePolicies<CarryPolicy>
 {
-	private const float EntryRowHeight = 35f;
+	private const float EntryHeight = 40f;
+	private const float CountWidth = 58f;
 
-	private const float OptionRowHeight = 30f;
-
-	private const float HeaderHeight = 26f;
-
-	private const float BottomRowHeight = 40f;
-
-	private const float LeftColumnWidth = 460f;
-
-	private const float IconSize = 27f;
-
-	private const float InfoButtonSize = 16f;
-
-	private const float CountFieldWidth = 70f;
-
-	private const float HintWidth = 110f;
-
-	private const float DeleteWidth = 22f;
-
-	private const float CategoryDropdownWidth = 132f;
-
+	private readonly CarryPicker picker = new();
 	private Vector2 entriesScroll;
-
-	private Vector2 optionsScroll;
-
-	private readonly QuickSearchWidget searchWidget = new QuickSearchWidget();
-
-	private readonly HashSet<ThingDef> checkedDefs = new HashSet<ThingDef>();
-
-	private ThingCategoryDef currentCategory;
-
-	private List<ThingDef> cachedOptions;
-
-	private string cachedOptionsKey;
-
-	// 类别列表只需算一次（要扫全部 DescendantThingDefs，每帧重算浪费）
-	private List<ThingCategoryDef> cachedCategories;
-
 	private CarryPolicy lastSelectedPolicy;
 
-	private List<ThingCategoryDef> Categories => cachedCategories ??= AvailableCategories().ToList();
-
-	public override Vector2 InitialSize => new Vector2(Mathf.Min(Screen.width - 50f, 1000f), 720f);
+	public override Vector2 InitialSize => new(Mathf.Min(UI.screenWidth - 24f, 1160f), Mathf.Min(UI.screenHeight - 24f, 760f));
 
 	protected Dialog_ManageCarryPoliciesBase(CarryPolicy policy)
 		: base(policy)
 	{
 	}
 
+	public override void OnAcceptKeyPressed()
+	{
+		// WindowStack 在文本框之前处理回车。输入法确认和编辑数量时留给控件。
+		if (GUI.GetNameOfFocusedControl().NullOrEmpty()) base.OnAcceptKeyPressed();
+	}
+
+	public override void OnCancelKeyPressed()
+	{
+		if (picker.Cancel()) Event.current.Use();
+		else base.OnCancelKeyPressed();
+	}
+
 	protected override void DoContentsRect(Rect rect)
 	{
-		// 切换方案时清空右栏勾选并取消输入框焦点，避免残留选择或输入缓冲串到别的方案
-		if (SelectedPolicy != lastSelectedPolicy)
+		if (lastSelectedPolicy != SelectedPolicy)
 		{
 			lastSelectedPolicy = SelectedPolicy;
-			checkedDefs.Clear();
-			UI.UnfocusCurrentControl();
+			entriesScroll = Vector2.zero;
+			picker.Select(SelectedPolicy);
 		}
-		float num = Mathf.Min(LeftColumnWidth, rect.width * 0.6f);
-		Rect rect2 = new Rect(rect.x, rect.y, num, rect.height);
-		Rect rect3 = new Rect(rect2.xMax + 10f, rect.y, rect.width - num - 10f, rect.height);
-		DoCarryListColumn(rect2);
-		DoOptionsColumn(rect3);
+		float width = Mathf.Min(455f, Mathf.Floor((rect.width - 12f) * 0.51f));
+		DoCarryList(new Rect(rect.x, rect.y, width, rect.height));
+		rect.xMin += width + 12f;
+		picker.Draw(rect);
 	}
 
-	// ---------- 左栏：携带清单 ----------
-	private void DoCarryListColumn(Rect rect)
+	private static float UnitWidth(float width) => width < 400f ? 63f : 86f;
+
+	private void DoCarryList(Rect rect)
 	{
-		Rect rect2 = new Rect(rect.x, rect.y, rect.width, HeaderHeight);
-		Rect rect3 = new Rect(rect.x, rect2.yMax, rect.width, rect.height - HeaderHeight - BottomRowHeight);
-		Rect rect4 = new Rect(rect.x, rect.yMax - 32f, 100f, 32f);
-		DoEntryColumnLabels(rect2);
-		Widgets.DrawMenuSection(rect3);
-		Rect rect5 = rect3.ContractedBy(1f);
+		Rect body = new(rect.x, rect.y + HeaderHeight, rect.width, rect.height - HeaderHeight - FooterHeight);
+		Widgets.DrawMenuSection(body);
+		Rect list = body.ContractedBy(1f);
+		Rect view = new(0f, 0f, list.width, SelectedPolicy.Count * EntryHeight);
+		Widgets.AdjustRectsForScrollView(body, ref list, ref view);
+		float unit = UnitWidth(view.width);
+		float countX = list.x + view.width - 30f - unit - CountWidth;
+		Rect header = new(rect.x, rect.y, rect.width, HeaderHeight);
+		Label(new Rect(list.x + 8f, rect.y, countX - list.x - 12f, HeaderHeight), "CarryNameColumnLabel".Translate(), TextAnchor.MiddleLeft, Color.white);
+		Label(new Rect(countX, rect.y, CountWidth, HeaderHeight), "CarryCountColumnLabel".Translate(), TextAnchor.MiddleCenter, Color.white);
+		Label(new Rect(countX + CountWidth + 6f, rect.y, unit, HeaderHeight), "CarryEstimateColumnLabel".Translate(), TextAnchor.MiddleLeft, Muted);
+		TooltipHandler.TipRegion(header, "CarryCountDesc".Translate());
+
 		if (SelectedPolicy.Count == 0)
 		{
-			GUI.color = Color.grey;
-			Text.Anchor = TextAnchor.MiddleCenter;
-			Widgets.Label(rect5, "NoCarryEntries".Translate());
-			Text.Anchor = TextAnchor.UpperLeft;
-			GUI.color = Color.white;
+			Label(new Rect(list.x, list.center.y - 30f, list.width, 26f), "NoCarryEntries".Translate(), TextAnchor.MiddleCenter, Color.white);
+			Label(new Rect(list.x, list.center.y, list.width, 26f), "CarryEmptyHint".Translate(), TextAnchor.MiddleCenter, Muted);
 		}
 		else
 		{
-			Rect viewRect = new Rect(0f, 0f, rect5.width, SelectedPolicy.Count * EntryRowHeight);
-			Widgets.AdjustRectsForScrollView(rect3, ref rect5, ref viewRect);
-			Widgets.BeginScrollView(rect5, ref entriesScroll, viewRect);
-			List<int> list = null;
+			if (picker.ScrollToAdded)
+			{
+				entriesScroll.y = Mathf.Max(0f, view.height - list.height);
+				picker.ScrollToAdded = false;
+			}
+			Widgets.BeginScrollView(list, ref entriesScroll, view);
+			CarryPolicyEntry remove = null;
 			for (int i = 0; i < SelectedPolicy.Count; i++)
 			{
-				Rect rect6 = new Rect(0f, i * EntryRowHeight, viewRect.width, EntryRowHeight);
-				if (DoEntryRow(rect6, SelectedPolicy[i], i))
-				{
-					list ??= new List<int>();
-					list.Add(i);
-				}
+				Rect row = new(0f, i * EntryHeight, view.width, EntryHeight);
+				if (picker.Editing(SelectedPolicy[i])) Widgets.DrawHighlightSelected(row);
+				else if (i % 2 == 1) Widgets.DrawLightHighlight(row);
+				if (DoEntry(row, SelectedPolicy[i])) remove = SelectedPolicy[i];
 			}
 			Widgets.EndScrollView();
-			if (list != null)
-			{
-				UI.UnfocusCurrentControl();
-				foreach (int item in list.OrderByDescending((int x) => x))
-				{
-					SelectedPolicy.entries.RemoveAt(item);
-				}
-			}
+			if (remove != null) picker.Remove(remove);
 		}
-		if (Widgets.ButtonText(rect4, "ClearAllCarryEntries".Translate()))
+
+		Rect clear = new(rect.x, rect.yMax - 32f, 100f, 32f);
+		if (Widgets.ButtonText(clear, "ClearAllCarryEntries".Translate(), active: SelectedPolicy.Count > 0))
 		{
-			UI.UnfocusCurrentControl();
-			SelectedPolicy.entries.Clear();
+			Find.WindowStack.Add(new Dialog_Confirm("CarryClearConfirm".Translate(SelectedPolicy.label),
+				"ClearAllCarryEntries".Translate(), picker.Clear));
 		}
+		Label(new Rect(clear.xMax + 8f, clear.y, rect.width - clear.width - 10f, clear.height),
+			"CarrySelectedCount".Translate(SelectedPolicy.Count), TextAnchor.MiddleRight, Muted);
 	}
 
-	private void DoEntryColumnLabels(Rect rect)
+	private bool DoEntry(Rect row, CarryPolicyEntry entry)
 	{
-		rect.width -= 16f;
-		var (x, _, nameWidth, _, _, _) = CalculateEntryColumns(rect);
-		Text.Anchor = TextAnchor.LowerLeft;
-		Rect rect2 = new Rect(x, rect.y, IconSize + nameWidth, rect.height);
-		Widgets.Label(rect2, "CarryNameColumnLabel".Translate());
-		Rect rect3 = new Rect(x + IconSize + nameWidth, rect.y, CountFieldWidth, rect.height);
-		Text.Anchor = TextAnchor.LowerCenter;
-		Widgets.Label(rect3, "CarryCountColumnLabel".Translate());
-		Rect rect4 = new Rect(x + IconSize + nameWidth + CountFieldWidth, rect.y, HintWidth, rect.height);
-		using (new TextBlock(null, TextAnchor.MiddleLeft, false, Color.grey))
+		Rect close = new(row.xMax - 24f, row.center.y - 9f, 18f, 18f);
+		float unit = UnitWidth(row.width);
+		Rect number = new(row.xMax - 30f - unit - CountWidth, row.center.y - 13f, CountWidth, 26f);
+		Rect hint = new(number.xMax + 6f, row.y, unit - 5f, row.height);
+		Rect name = new(row.x + 38f, row.y, number.x - row.x - 44f, row.height);
+		if (entry.Target == null)
 		{
-			Widgets.LabelFit(rect4, "CarryEstimateColumnLabel".Translate());
+			name.xMin = row.x + 8f;
+			string missing = "CarryPolicyMissingThing".Translate(entry.unloadedCategoryName ?? entry.unloadedDefName ?? "?");
+			Label(name, missing, TextAnchor.MiddleLeft, Color.grey);
+			TooltipHandler.TipRegion(name, missing);
+			Label(number, entry.count.ToString("0.##"), TextAnchor.MiddleCenter, Color.grey);
+			Label(hint, "CarryPolicyMissingShort".Translate(), TextAnchor.MiddleLeft, Color.grey);
+			return Widgets.ButtonImage(close, TexButton.CloseXSmall);
 		}
-		TooltipHandler.TipRegion(rect, "CarryCountDesc".Translate());
-		Text.Anchor = TextAnchor.UpperLeft;
-	}
 
-	// 返回 true 表示该行请求删除
-	private bool DoEntryRow(Rect rect, CarryPolicyEntry entry, int index)
-	{
-		bool result = false;
-		if (index % 2 == 1)
+		picker.DrawIcon(new Rect(row.x + 7f, row.center.y - 12f, 24f, 24f), entry.Target);
+		if (entry.category != null)
 		{
-			Widgets.DrawLightHighlight(rect);
+			var (scope, empty) = picker.Scope(entry);
+			string text = "CarryFilter".Translate();
+			string full = text + "  " + scope;
+			// 数量变化时按钮的左边缘保持对齐，紧凑布局把种数放在提示中。
+			bool compact = name.width < 216f;
+			float width = compact ? 52f : 112f;
+			Rect filter = new(name.xMax - width, row.center.y - 13f, width, 26f);
+			name.xMax = filter.x - 4f;
+			string label = CarryCatalog.AnyLabel(entry.category);
+			Color color = empty ? EmptyScope : Accent;
+			Label(name, label, TextAnchor.MiddleLeft, color);
+			Widgets.DrawBoxSolidWithOutline(filter, new Color(0.15f, 0.22f, 0.25f), new Color(0.31f, 0.45f, 0.49f));
+			Widgets.DrawHighlightIfMouseover(filter);
+			Label(filter, compact || Text.CalcSize(full).x > width - 4f ? text : full, TextAnchor.MiddleCenter, color);
+			TooltipHandler.TipRegion(new Rect(name.x, row.y, filter.xMax - name.x, row.height),
+				(empty ? "CarryEmptyScopeTip" : "CarryScopeTip").Translate(label, scope));
+			if (Widgets.ButtonInvisible(filter) || Widgets.ButtonInvisible(name)) picker.Edit(entry);
 		}
-		var (x, deleteX, nameWidth, countX, hintX, infoX) = CalculateEntryColumns(rect);
-		if (entry.thing == null)
+		else
 		{
-			GUI.color = Color.grey;
-			Text.Anchor = TextAnchor.MiddleLeft;
-			Rect missingRect = new Rect(x + IconSize, rect.y, nameWidth + InfoButtonSize, rect.height).ContractedBy(4f);
-			Widgets.Label(missingRect, "CarryPolicyMissingThing".Translate(entry.unloadedDefName ?? "?"));
-			Text.Anchor = TextAnchor.MiddleCenter;
-			Widgets.Label(new Rect(countX, rect.y, CountFieldWidth, rect.height), entry.count.ToString("0.##"));
-			Text.Anchor = TextAnchor.MiddleLeft;
-			Widgets.Label(new Rect(hintX, rect.y, HintWidth, rect.height), "CarryPolicyMissingShort".Translate());
-			GUI.color = Color.white;
-			if (Widgets.ButtonImage(new Rect(deleteX, rect.y + (rect.height - 18f) / 2f, 18f, 18f), TexButton.CloseXSmall))
+			// 主菜单没有 Current.Game，不能调用原版信息卡。
+			if (Current.Game != null)
 			{
-				result = true;
+				name.xMax -= 23f;
+				Widgets.InfoCardButton(new Rect(name.xMax + 2f, row.center.y - 9f, 18f, 18f), entry.thing);
 			}
-			Text.Anchor = TextAnchor.UpperLeft;
-			return result;
+			string label = CarryCatalog.Label(entry.thing);
+			Label(name, label, TextAnchor.MiddleLeft, Color.white);
+			TooltipHandler.TipRegion(name, label);
 		}
-		Text.Anchor = TextAnchor.MiddleLeft;
-		Widgets.ThingIcon(new Rect(x, rect.y + (rect.height - IconSize) / 2f, IconSize, IconSize), entry.thing);
-		Rect rect2 = new Rect(x + IconSize, rect.y, nameWidth, rect.height).ContractedBy(4f);
-		Widgets.Label(rect2, entry.thing.LabelCap);
-		// 主菜单下 Current.Game 为 null，原版 Dialog_InfoCard/StatWorker 会空引用报错；仅在局内绘制信息卡按钮
-		if (Current.Game != null)
-		{
-			Widgets.InfoCardButton(new Rect(infoX, rect.y + (rect.height - InfoButtonSize) / 2f, InfoButtonSize, InfoButtonSize), entry.thing);
-		}
-		// 食物按「份」（float，0.1 步进）；其他物品按「件」，只接受整数
 		if (entry.IsFood)
 		{
-			Widgets.TextFieldNumeric(new Rect(countX, rect.y + 6f, CountFieldWidth, rect.height - 12f), ref entry.count, ref entry.countBuffer, 0f, 20f);
-		}
-		else
-		{
-			int num = Mathf.Max(0, Mathf.RoundToInt(entry.count));
-			Widgets.TextFieldNumeric(new Rect(countX, rect.y + 6f, CountFieldWidth, rect.height - 12f), ref num, ref entry.countBuffer, 0f, 999f);
-			entry.count = num;
-		}
-		GUI.color = Color.grey;
-		string text = (entry.IsFood ? ("≈" + CarryPolicyUtility.BaselineTargetCount(entry) + "CarryItemsShort".Translate()) : "CarryItemsShort".Translate());
-		Widgets.Label(new Rect(hintX, rect.y, HintWidth, rect.height), text);
-		GUI.color = Color.white;
-		if (Widgets.ButtonImage(new Rect(deleteX, rect.y + (rect.height - 18f) / 2f, 18f, 18f), TexButton.CloseXSmall))
-		{
-			result = true;
-		}
-		Text.Anchor = TextAnchor.UpperLeft;
-		return result;
-	}
-
-	private (float x, float deleteX, float nameWidth, float countX, float hintX, float infoX) CalculateEntryColumns(Rect rect)
-	{
-		float deleteX = rect.xMax - DeleteWidth;
-		float hintX = deleteX - HintWidth;
-		float countX = hintX - CountFieldWidth;
-		float nameWidth = countX - (rect.x + IconSize) - InfoButtonSize - 4f;
-		float infoX = rect.x + IconSize + nameWidth;
-		return (rect.x, deleteX, nameWidth, countX, hintX, infoX);
-	}
-
-	// ---------- 右栏：可选项 ----------
-	private void DoOptionsColumn(Rect rect)
-	{
-		Rect rect2 = new Rect(rect.x, rect.y, rect.width, HeaderHeight);
-		Rect rect3 = new Rect(rect.x, rect2.yMax, rect.width, rect.height - HeaderHeight - BottomRowHeight);
-		Rect rect4 = new Rect(rect.x, rect.yMax - 32f, rect.width, 32f);
-		Rect rect5 = new Rect(rect2.x, rect2.yMax - 24f, CategoryDropdownWidth, 24f);
-		Rect rect6 = new Rect(rect2.x + CategoryDropdownWidth + 8f, rect2.yMax - 24f, rect2.width - CategoryDropdownWidth - 8f, 24f);
-		if (currentCategory == null)
-		{
-			currentCategory = Categories.FirstOrDefault() ?? ThingCategoryDefOf.Root;
-		}
-		Widgets.Dropdown(rect5, this, (Dialog_ManageCarryPoliciesBase d) => d.currentCategory, GenerateCategoryMenu, currentCategory.LabelCap, null, currentCategory.LabelCap, null, null, paintable: false);
-		searchWidget.OnGUI(rect6, RefreshOptions);
-		Widgets.DrawMenuSection(rect3);
-		Rect rect7 = rect3.ContractedBy(1f);
-		List<ThingDef> list = CurrentOptions();
-		float num = list.Count * OptionRowHeight;
-		Rect viewRect = new Rect(0f, 0f, rect7.width, num);
-		Widgets.AdjustRectsForScrollView(rect3, ref rect7, ref viewRect);
-		Widgets.BeginScrollView(rect7, ref optionsScroll, viewRect);
-		for (int i = 0; i < list.Count; i++)
-		{
-			Rect rect8 = new Rect(0f, i * OptionRowHeight, viewRect.width, OptionRowHeight);
-			DoOptionRow(rect8, list[i], i);
-		}
-		Widgets.EndScrollView();
-		Text.Anchor = TextAnchor.MiddleLeft;
-		GUI.color = (checkedDefs.Count > 0) ? Color.white : Color.grey;
-		Widgets.Label(new Rect(rect4.x, rect4.y, rect4.width - 120f, rect4.height), "CarrySelectedCount".Translate(checkedDefs.Count));
-		GUI.color = Color.white;
-		Text.Anchor = TextAnchor.UpperLeft;
-		Rect rect9 = new Rect(rect4.xMax - 110f, rect4.y, 110f, rect4.height);
-		if (Widgets.ButtonText(rect9, "AddSelectedCarryItems".Translate()) && SelectedPolicy != null)
-		{
-			foreach (ThingDef checkedDef in checkedDefs)
+			Widgets.TextFieldNumeric(number, ref entry.count, ref entry.countBuffer, 0f, 20f);
+			string portions = "CarryPortions".Translate();
+			int pieces = entry.category == null ? CarryPolicyUtility.BaselineTargetCount(entry) : 0;
+			string estimate = entry.category != null ? portions : "CarryEstimatedPieces".Translate(pieces);
+			if (Text.CalcSize(estimate).x <= hint.width)
 			{
-				if (SelectedPolicy.EntryFor(checkedDef) == null)
-				{
-					SelectedPolicy.entries.Add(new CarryPolicyEntry
-					{
-						thing = checkedDef,
-						count = 1f
-					});
-				}
+				Label(hint, estimate, TextAnchor.MiddleLeft, Muted);
 			}
-			checkedDefs.Clear();
-		}
-	}
-
-	private void DoOptionRow(Rect rect, ThingDef def, int index)
-	{
-		bool flag = SelectedPolicy?.EntryFor(def) != null;
-		if (flag)
-		{
-			GUI.color = new Color(0.5f, 0.5f, 0.5f);
-			Text.Anchor = TextAnchor.MiddleLeft;
-			Widgets.Label(new Rect(rect.x + 32f, rect.y, rect.width * 0.55f, rect.height), def.LabelCap);
-			Text.Anchor = TextAnchor.MiddleRight;
-			GUI.color = Color.grey;
-			Widgets.Label(new Rect(rect.x + 32f, rect.y, rect.width - 40f, rect.height), "AlreadyInCarryList".Translate());
-			Text.Anchor = TextAnchor.UpperLeft;
-			GUI.color = Color.white;
-			return;
-		}
-		if (checkedDefs.Contains(def))
-		{
-			Widgets.DrawHighlight(rect);
-		}
-		else if (index % 2 == 1)
-		{
-			Widgets.DrawLightHighlight(rect);
-		}
-		bool checkOn = checkedDefs.Contains(def);
-		Widgets.Checkbox(rect.x + 8f, rect.y + (rect.height - 18f) / 2f, ref checkOn, 18f, disabled: false, paintable: false);
-		if (checkOn)
-		{
-			checkedDefs.Add(def);
+			else
+			{
+				hint.height = row.height / 2f;
+				Label(hint, portions, TextAnchor.MiddleLeft, Muted);
+				hint.y += hint.height;
+				Label(hint, "≈ " + pieces, TextAnchor.MiddleLeft, Muted);
+				hint.y = row.y;
+				hint.height = row.height;
+			}
 		}
 		else
 		{
-			checkedDefs.Remove(def);
+			int count = Mathf.Max(0, Mathf.RoundToInt(entry.count));
+			Widgets.TextFieldNumeric(number, ref count, ref entry.countBuffer, 0f, 999f);
+			entry.count = count;
+			Label(hint, "CarryItemsShort".Translate(), TextAnchor.MiddleLeft, Muted);
 		}
-		Text.Anchor = TextAnchor.MiddleLeft;
-		Widgets.Label(new Rect(rect.x + 32f, rect.y, rect.width - 40f, rect.height), def.LabelCap);
-		Text.Anchor = TextAnchor.UpperLeft;
-	}
-
-	private IEnumerable<ThingCategoryDef> AvailableCategories()
-	{
-		return from c in DefDatabase<ThingCategoryDef>.AllDefs
-			where c.parent == ThingCategoryDefOf.Root
-			where c != ThingCategoryDefOf.Corpses && c.DescendantThingDefs.Any(CarryPolicyUtility.Selectable)
-			orderby c.LabelCap.RawText
-			select c;
-	}
-
-	private IEnumerable<Widgets.DropdownMenuElement<ThingCategoryDef>> GenerateCategoryMenu(Dialog_ManageCarryPoliciesBase dialog)
-	{
-		foreach (ThingCategoryDef item in dialog.Categories)
-		{
-			ThingCategoryDef cat = item;
-			yield return new Widgets.DropdownMenuElement<ThingCategoryDef>
-			{
-				option = new FloatMenuOption(cat.LabelCap, delegate
-				{
-					dialog.currentCategory = cat;
-					dialog.RefreshOptions();
-				}),
-				payload = cat
-			};
-		}
-	}
-
-	private void RefreshOptions()
-	{
-		cachedOptions = null;
-	}
-
-	private List<ThingDef> CurrentOptions()
-	{
-		string text = (searchWidget.filter.Active ? "search:" + searchWidget.filter.Text : "cat:" + currentCategory.defName);
-		if (cachedOptions != null && text == cachedOptionsKey)
-		{
-			return cachedOptions;
-		}
-		IEnumerable<ThingDef> source = searchWidget.filter.Active
-			? DefDatabase<ThingDef>.AllDefs.Where((ThingDef d) => CarryPolicyUtility.Selectable(d) && searchWidget.filter.Matches(d.label))
-			: currentCategory.DescendantThingDefs.Where(CarryPolicyUtility.Selectable);
-		cachedOptions = (from d in source
-			orderby d.label
-			select d).ToList();
-		cachedOptionsKey = text;
-		return cachedOptions;
+		TooltipHandler.TipRegion(hint, "CarryCountDesc".Translate());
+		return Widgets.ButtonImage(close, TexButton.CloseXSmall);
 	}
 }
 
@@ -355,7 +190,7 @@ public class Dialog_ManageCarryPolicies : Dialog_ManageCarryPoliciesBase
 	protected override string TipKey => "CarryPolicyTip";
 
 	public Dialog_ManageCarryPolicies(CarryPolicy policy)
-		: base(policy)
+		: base(policy ?? CarryPolicyDatabase.Instance?.DefaultCarryPolicy())
 	{
 	}
 

@@ -61,6 +61,19 @@ public class CarryPolicyModHandle : Mod
 		{
 			Find.WindowStack.Add(new Dialog_ManageDefaultCarryPolicies());
 		}
+		if (currentSettings != null)
+		{
+			listing.GapLine(20f);
+			string distanceValue = currentSettings.partialRestockDistance > 0
+				? "PartialRestockDistanceValue".Translate(currentSettings.partialRestockDistance).ToString()
+				: "PartialRestockDistanceDisabled".Translate().ToString();
+			listing.Label("PartialRestockDistanceLabel".Translate(distanceValue));
+			currentSettings.partialRestockDistance = Mathf.RoundToInt(listing.Slider(currentSettings.partialRestockDistance, 0f, CarryPolicySettings.MaxPartialRestockDistance));
+			using (new TextBlock(ColoredText.SubtleGrayColor))
+			{
+				listing.Label("PartialRestockDistanceDesc".Translate());
+			}
+		}
 		listing.End();
 	}
 }

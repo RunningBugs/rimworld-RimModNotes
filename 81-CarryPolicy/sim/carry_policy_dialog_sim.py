@@ -1,345 +1,197 @@
-"""CarryPolicy 管理弹窗 UI 原型（Dialog_ManageCarryPolicies mockup）。
-
-模拟原版 Dialog_ManagePolicies 布局：左侧方案列表 + 右侧双栏内容区
-（左=携带清单条目表，右=类别/搜索/多选可选项）。
-sim 缺少按钮/复选框等控件，均用纯色矩形 + label 手绘近似。
-
-运行：rimworld-imgui-sim/.venv/bin/python carry_policy_dialog_sim.py
-输出：out/*.png
-"""
+"""携带方案管理界面的离线布局样例。图标用单字代替，交互由游戏测试覆盖。"""
 from pathlib import Path
+from xml.etree import ElementTree
 
-from rimworld_imgui import IMGUIContext, Rect, Color, GameFont, TextAnchor
+from rimworld_imgui import Color, GameFont, IMGUIContext, Rect, TextAnchor
 
-# ---------- 布局常量（写 C# 时直接照搬） ----------
-WIN_W, WIN_H = 1000, 720
-MARGIN = 10
-TITLE = Rect(MARGIN, 8, WIN_W - 2 * MARGIN, 32)
-TIP = Rect(MARGIN, 42, WIN_W - 2 * MARGIN, 18)
-LEFT_HEADER = Rect(MARGIN, 64, 200, 32)          # “可用方案”
-LEFT_LIST = Rect(MARGIN, 100, 200, 502)          # 方案列表框
-LEFT_NEW_BTN = Rect(MARGIN, 612, 200, 32)        # “新建”
-LEFT_SEARCH = Rect(MARGIN, 654, 200, 24)         # 方案搜索
-POLICY_ROW_H = 32
-
-RIGHT_X0 = 220
-ICON_BTN = 32                                    # 右上 4 个方形按钮
-CONTENT = Rect(RIGHT_X0, 100, WIN_W - MARGIN - RIGHT_X0, 578)
-
-LCOL_W = 460                                     # 携带清单列宽
-LCOL_HDR_H = 26
-LCOL = Rect(RIGHT_X0, 100, LCOL_W, LCOL_HDR_H)   # 表头
-LCOL_LIST = Rect(RIGHT_X0, 100 + LCOL_HDR_H, LCOL_W, 508 - LCOL_HDR_H + 26 - 26)
-LCOL_LIST = Rect(RIGHT_X0, 130, LCOL_W, 508)     # 条目列表框（35px 行）
-LCOL_CLEAR = Rect(RIGHT_X0, 646, 96, 32)         # “清除全部”
-ENTRY_ROW_H = 35
-
-RCOL_X0 = RIGHT_X0 + LCOL_W + 10                 # 可选择列 x
-RCOL_W = WIN_W - MARGIN - RCOL_X0                # 300
-RCOL_CATS = Rect(RCOL_X0, 100, 132, 26)          # 类别下拉
-RCOL_SEARCH = Rect(RCOL_X0 + 140, 100, RCOL_W - 140, 24)  # 搜索框
-RCOL_LIST = Rect(RCOL_X0, 130, RCOL_W, 508)      # 可选项列表框（30px 行）
-RCOL_SEL_LBL = Rect(RCOL_X0, 646, 140, 32)       # “已选 N 项”
-RCOL_ADD_BTN = Rect(WIN_W - MARGIN - 110, 646, 110, 32)    # “添加所选”
-OPT_ROW_H = 30
-
-CLOSE = Rect((WIN_W - 120) / 2, 684, 120, 32)
-
-# ---------- 近似配色（对标 RimWorld 贴图色，迭代调） ----------
-C_WIN_BG = Color(0.13, 0.13, 0.15)
-C_WIN_BORDER = Color(0.55, 0.53, 0.48)
-C_SECTION = Color(0.22, 0.22, 0.24)              # DrawMenuSection
-C_SECTION_BORDER = Color(0.10, 0.10, 0.10)
-C_BTN_BG = Color(0.30, 0.30, 0.33)
-C_TEXT = Color(0.92, 0.92, 0.92)
-C_TEXT_GREY = Color(0.58, 0.58, 0.58)
-C_TEXT_DIM = Color(0.45, 0.45, 0.45)
-C_SEL_HIGHLIGHT = Color(0.35, 0.42, 0.50, 0.85)  # DrawHighlightSelected 近似
-C_LIGHT_HIGHLIGHT = Color(0.5, 0.5, 0.5, 0.16)   # DrawLightHighlight 近似
-C_HOVER = Color(0.6, 0.6, 0.6, 0.25)
-C_ICON_BG = Color(0.45, 0.45, 0.52)
-C_FIELD_BG = Color(0.13, 0.13, 0.13)
-
-TEXT = lambda: None  # placeholder to keep flake quiet
+MOD = Path(__file__).resolve().parents[1]
+KEYS = {el.tag: el.text for el in ElementTree.parse(
+    MOD / "Common/Languages/ChineseSimplified/Keyed/Keys.xml").getroot()}
+WIN_W, WIN_H = 1160, 760
+MARGIN, HEADER, FOOTER, GAP = 18, 34, 40, 12
+ENTRY_HEIGHT, OPTION_HEIGHT = 40, 36
+LEFT, CENTER, RIGHT = TextAnchor.MIDDLE_LEFT, TextAnchor.MIDDLE_CENTER, TextAnchor.MIDDLE_RIGHT
+WHITE = Color(1, 1, 1)
+GREY = Color(.72, .75, .77)
+ACCENT = Color(.61, .85, .89)
+BACKGROUND = Color(.085, .10, .11)
+SECTION = Color(.17, .17, .17)
+LINE = Color(.48, .52, .54)
+STRIPE = Color(.21, .21, .21)
+SELECTED = Color(.16, .27, .30)
+ACTIVE = Color(.32, .32, .24)
+BUTTON = Color(.42, .31, .18)
 
 
-def border(ctx: IMGUIContext, rect: Rect, color: Color, thick: float = 1.0):
-    t = thick
-    tex = ctx.solid_tex(color)
-    for r in (Rect(rect.x, rect.y, rect.width, t),
-              Rect(rect.x, rect.y_max - t, rect.width, t),
-              Rect(rect.x, rect.y + t, t, rect.height - 2 * t),
-              Rect(rect.x_max - t, rect.y + t, t, rect.height - 2 * t)):
-        ctx.draw_texture(r, tex, color=color)
+def fill(ctx, rect, color):
+    ctx.draw_texture(rect, ctx.solid_tex(color), color=WHITE)
 
 
-def panel(ctx: IMGUIContext, rect: Rect, fill: Color, bcol: Color):
-    ctx.draw_texture(rect, ctx.solid_tex(fill), color=fill)
-    border(ctx, rect, bcol)
+def panel(ctx, rect, color=SECTION, border=LINE):
+    fill(ctx, rect, border)
+    fill(ctx, rect.contracted_by(1), color)
 
 
-def button(ctx: IMGUIContext, rect: Rect, label: str, font=GameFont.SMALL):
-    ctx.draw_texture(rect, ctx.solid_tex(C_BTN_BG), color=C_BTN_BG)
-    border(ctx, rect, Color(0, 0, 0))
-    ctx.font, ctx.anchor, ctx.gui_color = font, TextAnchor.MIDDLE_CENTER, C_TEXT
-    ctx.label(rect, label)
+def label(ctx, rect, text, color=WHITE, anchor=LEFT, font=GameFont.SMALL):
+    ctx.font, ctx.anchor = font, anchor
+    ctx.label(rect, text, color)
 
 
-def checkbox(ctx: IMGUIContext, rect: Rect, checked: bool, enabled: bool = True):
-    bg = C_FIELD_BG if enabled else Color(0.18, 0.18, 0.18)
-    ctx.draw_texture(rect, ctx.solid_tex(bg), color=bg)
-    border(ctx, rect, Color(0.75, 0.75, 0.75) if enabled else Color(0.4, 0.4, 0.4))
-    if checked:
-        inner = rect.contracted_by(3)
-        ctx.draw_texture(inner, ctx.solid_tex(Color(1, 1, 1)), color=Color(1, 1, 1))
+def button(ctx, rect, text):
+    panel(ctx, rect, BUTTON, BACKGROUND)
+    label(ctx, rect, text, anchor=CENTER)
 
 
-def icon_sq(ctx: IMGUIContext, rect: Rect, glyph: str):
-    ctx.draw_texture(rect, ctx.solid_tex(C_ICON_BG), color=C_ICON_BG)
-    border(ctx, rect, Color(0.2, 0.2, 0.2))
-    ctx.font, ctx.anchor, ctx.gui_color = GameFont.TINY, TextAnchor.MIDDLE_CENTER, Color(0.1, 0.1, 0.1)
-    ctx.label(rect, glyph)
+def icon(ctx, x, y, glyph):
+    rect = Rect(x, y, 24, 24)
+    fill(ctx, rect, Color(.23, .25, .27))
+    label(ctx, rect, glyph, GREY, CENTER, GameFont.TINY)
 
 
-def info_btn(ctx: IMGUIContext, cx: float, cy: float):
-    r = Rect(cx - 8, cy - 8, 16, 16)
-    ctx.draw_texture(r, ctx.solid_tex(Color(0.2, 0.35, 0.2)), color=Color(0.2, 0.35, 0.2))
-    border(ctx, r, Color(0.5, 0.7, 0.5))
-    ctx.font, ctx.anchor, ctx.gui_color = GameFont.TINY, TextAnchor.MIDDLE_CENTER, C_TEXT
-    ctx.label(r, "i")
-
-
-def close_x(ctx: IMGUIContext, rect: Rect):
-    ctx.draw_texture(rect, ctx.solid_tex(Color(0.4, 0.16, 0.16)), color=Color(0.4, 0.16, 0.16))
-    border(ctx, rect, Color(0.7, 0.4, 0.4))
-    ctx.font, ctx.anchor, ctx.gui_color = GameFont.TINY, TextAnchor.MIDDLE_CENTER, C_TEXT
-    ctx.label(rect, "×")
-
-
-def draw_policy_list(ctx: IMGUIContext, state: dict):
-    panel(ctx, LEFT_LIST, C_SECTION, C_SECTION_BORDER)
-    policies = state.get("policies", [])
-    y = LEFT_LIST.y
-    for i, (name, is_default) in enumerate(policies):
-        row = Rect(LEFT_LIST.x, y, LEFT_LIST.width, POLICY_ROW_H)
-        inner = Rect(row.x + 10, row.y, row.width - 10, row.height)
-        if state.get("selected_policy") == i:
-            ctx.draw_texture(row, ctx.solid_tex(C_SEL_HIGHLIGHT), color=C_SEL_HIGHLIGHT)
-        elif state.get("hover_policy") == i:
-            ctx.draw_texture(row, ctx.solid_tex(C_HOVER), color=C_HOVER)
-        elif i % 2 == 1:
-            ctx.draw_texture(row, ctx.solid_tex(C_LIGHT_HIGHLIGHT), color=C_LIGHT_HIGHLIGHT)
-        ctx.font, ctx.anchor = GameFont.SMALL, TextAnchor.MIDDLE_LEFT
-        ctx.gui_color = C_TEXT
-        label = name + ("*" if is_default else "")
-        ctx.label(inner, label)
-        y += POLICY_ROW_H
-    # 搜索行
-    s = LEFT_SEARCH
-    ctx.draw_texture(s, ctx.solid_tex(C_FIELD_BG), color=C_FIELD_BG)
-    border(ctx, s, Color(0.45, 0.45, 0.45))
-    ctx.font, ctx.anchor, ctx.gui_color = GameFont.TINY, TextAnchor.MIDDLE_LEFT, C_TEXT_GREY
-    ctx.label(s.contracted_by(2), "搜索…")
-    button(ctx, LEFT_NEW_BTN, "新建")
-
-
-def draw_entries(ctx: IMGUIContext, state: dict):
-    # 表头
-    hdr_y = LCOL.y
-    ctx.font, ctx.anchor, ctx.gui_color = GameFont.SMALL, TextAnchor.MIDDLE_LEFT, C_TEXT_GREY
-    ctx.label(Rect(LCOL.x + 5, hdr_y, 200, LCOL_HDR_H), "标签")
-    ctx.anchor = TextAnchor.MIDDLE_CENTER
-    ctx.label(Rect(LCOL.x + 220, hdr_y, 70, LCOL_HDR_H), "数量 ⓘ")
-    ctx.anchor = TextAnchor.MIDDLE_LEFT
-    ctx.font = GameFont.TINY
-    ctx.gui_color = C_TEXT_DIM
-    ctx.label(Rect(LCOL.x + 298, hdr_y, 130, LCOL_HDR_H), "≈件数(按普通小人)")
-    # 列表框
-    panel(ctx, LCOL_LIST, C_SECTION, C_SECTION_BORDER)
+def draw_entries(ctx, bounds, state):
+    x, y, w = bounds.x, bounds.y, bounds.width
+    area = Rect(x, y + HEADER, w, bounds.height - HEADER - FOOTER)
+    panel(ctx, area)
+    inside = area.contracted_by(1)
+    unit = 63 if inside.width < 400 else 86
+    field_x = inside.x_max - 30 - unit - 58
+    label(ctx, Rect(x + 9, y, field_x - x - 12, HEADER), KEYS["CarryNameColumnLabel"])
+    label(ctx, Rect(field_x, y, 58, HEADER), KEYS["CarryCountColumnLabel"], anchor=CENTER)
+    label(ctx, Rect(field_x + 64, y, unit, HEADER), KEYS["CarryEstimateColumnLabel"], GREY)
     entries = state.get("entries", [])
     if not entries:
-        area = LCOL_LIST.contracted_by(10)
-        ctx.font, ctx.anchor, ctx.gui_color = GameFont.MEDIUM, TextAnchor.MIDDLE_CENTER, C_TEXT_GREY
-        ctx.label(Rect(area.x, area.y, area.width, area.height / 2), "清单为空")
-        ctx.font = GameFont.SMALL
-        ctx.gui_color = C_TEXT_DIM
-        ctx.label(Rect(area.x, area.y + area.height / 2, area.width, area.height / 2),
-                  "在右侧勾选物品后点击「添加所选」")
-        return
-    y = LCOL_LIST.y
-    for i, e in enumerate(entries):
-        row = Rect(LCOL_LIST.x, y, LCOL_LIST.width, ENTRY_ROW_H)
-        if i % 2 == 1:
-            ctx.draw_texture(row, ctx.solid_tex(C_LIGHT_HIGHLIGHT), color=C_LIGHT_HIGHLIGHT)
-        x = row.x + 5
-        icon_sq(ctx, Rect(x, row.y + 4, 27, 27), e["icon"])
-        x += 33
-        ctx.font, ctx.anchor, ctx.gui_color = GameFont.SMALL, TextAnchor.MIDDLE_LEFT, C_TEXT
-        ctx.label(Rect(x, row.y, 145, row.height), e["name"])
-        info_btn(ctx, x + 150 + 8, row.y + row.height / 2)
-        # 数量输入框（编辑态 / 静态）
-        f = Rect(row.x + 220, row.y + 6, 70, ENTRY_ROW_H - 12)
-        if state.get("editing_entry") == i:
-            ctx.text_field_numeric(f, state.get("edit_buffer", "1"))
+        mid = inside.y + inside.height / 2
+        label(ctx, Rect(x, mid - 30, w, 26), KEYS["NoCarryEntries"], anchor=CENTER)
+        label(ctx, Rect(x, mid, w, 26), KEYS["CarryEmptyHint"], GREY, CENTER)
+    for i, (name, count, hint, scope) in enumerate(entries):
+        row = Rect(inside.x, inside.y + i * ENTRY_HEIGHT, inside.width, ENTRY_HEIGHT)
+        if i == state.get("editing"):
+            fill(ctx, row, ACTIVE)
+        elif i % 2:
+            fill(ctx, row, STRIPE)
+        icon(ctx, row.x + 7, row.y + 8, name[-1])
+        right = field_x - 6
+        if scope:
+            compact = right - row.x - 38 < 216
+            width = 52 if compact else 112
+            filt = Rect(right - width, row.y + 7, width, 26)
+            panel(ctx, filt, Color(.15, .22, .25), Color(.31, .45, .49))
+            label(ctx, filt, KEYS["CarryFilter"] + ("" if compact else "  " + scope), ACCENT, CENTER)
+            right = filt.x - 4
         else:
-            ctx.draw_texture(f, ctx.solid_tex(C_FIELD_BG), color=C_FIELD_BG)
-            border(ctx, f, Color(0.3, 0.3, 0.3))
-            ctx.font, ctx.anchor, ctx.gui_color = GameFont.TINY, TextAnchor.MIDDLE_CENTER, C_TEXT
-            ctx.label(f, e["count"])
-        # ≈件数灰字 / 非食物无
-        ctx.font, ctx.anchor, ctx.gui_color = GameFont.TINY, TextAnchor.MIDDLE_LEFT, C_TEXT_GREY
-        ctx.label(Rect(row.x + 298, row.y, 100, row.height), e.get("hint", ""))
-        close_x(ctx, Rect(row.x + 408, row.y + 8.5, 18, 18))
-        y += ENTRY_ROW_H
-    button(ctx, LCOL_CLEAR, "清除全部")
+            label(ctx, Rect(right - 21, row.y, 18, row.height), "i", WHITE, CENTER)
+            right -= 23
+        label(ctx, Rect(row.x + 38, row.y, right - row.x - 38, row.height), name, ACCENT if scope else WHITE)
+        number = Rect(field_x, row.y + 7, 58, 26)
+        panel(ctx, number, SECTION, LINE)
+        label(ctx, number.contracted_by(3), count)
+        label(ctx, Rect(field_x + 64, row.y, unit - 5, ENTRY_HEIGHT), hint, GREY)
+        label(ctx, Rect(row.x_max - 24, row.y, 18, ENTRY_HEIGHT), "×", GREY, CENTER)
+    button(ctx, Rect(x, bounds.y_max - 32, 100, 32), KEYS["ClearAllCarryEntries"])
+    label(ctx, Rect(x + 108, bounds.y_max - 32, w - 110, 32),
+          KEYS["CarrySelectedCount"].format(len(entries)), GREY, RIGHT)
 
 
-def draw_options(ctx: IMGUIContext, state: dict):
-    # 类别下拉
-    d = RCOL_CATS
-    ctx.draw_texture(d, ctx.solid_tex(C_BTN_BG), color=C_BTN_BG)
-    border(ctx, d, Color(0, 0, 0))
-    ctx.font, ctx.anchor, ctx.gui_color = GameFont.SMALL, TextAnchor.MIDDLE_LEFT, C_TEXT
-    ctx.label(d.contracted_by(2), state.get("category", "食物"))
-    ctx.anchor = TextAnchor.MIDDLE_RIGHT
-    ctx.label(d.contracted_by(2), "▼")
-    # 搜索框
-    s = RCOL_SEARCH
-    ctx.draw_texture(s, ctx.solid_tex(C_FIELD_BG), color=C_FIELD_BG)
-    border(ctx, s, Color(0.45, 0.45, 0.45))
-    ctx.font, ctx.anchor = GameFont.TINY, TextAnchor.MIDDLE_LEFT
-    if state.get("search_text"):
-        ctx.gui_color = C_TEXT
-        ctx.label(s.contracted_by(2), state["search_text"])
+def draw_picker(ctx, bounds, state):
+    x, y, w = bounds.x, bounds.y, bounds.width
+    editing = "editing" in state
+    offset = 70 if editing or state.get("folder") else 0
+    if offset:
+        button(ctx, Rect(x, y + 3, 65, 26), KEYS["CarryBack"])
+    label(ctx, Rect(x + offset, y, 26, HEADER), "○", WHITE, CENTER)
+    search = Rect(x + offset + 26, y + 3, w - offset - 26, 26)
+    panel(ctx, search, BACKGROUND, LINE)
+    placeholder = KEYS["CarrySearchWithin" if offset else "CarrySearchAll"]
+    label(ctx, search.contracted_by(4), state.get("query", placeholder), GREY)
+    area = Rect(x, y + HEADER, w, bounds.height - HEADER - FOOTER)
+    panel(ctx, area)
+    top = area.y + 1
+    if editing:
+        name, _, _, scope = state["entries"][state["editing"]]
+        bar = Rect(x + 1, top, w - 2, OPTION_HEIGHT)
+        fill(ctx, bar, SELECTED)
+        label(ctx, Rect(x + 10, top, w - 112, OPTION_HEIGHT), KEYS["CarryEditingScope"].format(name), ACCENT)
+        label(ctx, Rect(bar.x_max - 95, top, 84, OPTION_HEIGHT), scope, WHITE, RIGHT)
+        top += OPTION_HEIGHT
+    if not state["rows"]:
+        label(ctx, area, KEYS["CarryNoResults"], GREY, CENTER)
+    for i, option in enumerate(state["rows"]):
+        row = Rect(x + 1, top + i * OPTION_HEIGHT, w - 2, OPTION_HEIGHT)
+        assert row.y_max <= area.y_max, "样例只绘制一个视口内的行"
+        if isinstance(option, str):
+            fill(ctx, row, BACKGROUND)
+            label(ctx, row.contracted_by(8), option, ACCENT)
+            continue
+        name, count, status = option
+        if status:
+            fill(ctx, row, SELECTED)
+            fill(ctx, Rect(row.x, row.y, 3, row.height), ACCENT)
+        elif i % 2:
+            fill(ctx, row, STRIPE)
+        check = Rect(row.x + 10, row.y + 9, 18, 18)
+        panel(ctx, check, BACKGROUND, ACCENT if status else LINE)
+        if status:
+            label(ctx, check, "−" if status == "partial" else "✓", ACCENT, CENTER)
+        icon(ctx, row.x + 38, row.y + 6, name[-1])
+        label(ctx, Rect(row.x + 71, row.y, row.width - 81 - (94 if count else 0), row.height), name)
+        if count:
+            total = "2/3" if status == "partial" else KEYS["CarryTypeCount"].format(count)
+            label(ctx, Rect(row.x_max - 99, row.y, 70, row.height), total, ACCENT, RIGHT)
+            label(ctx, Rect(row.x_max - 24, row.y, 16, row.height), "▶", GREY, CENTER)
+    bottom = bounds.y_max - 32
+    if editing:
+        for left, key in [(x, "CarrySelectAll"), (x + 110, "CarrySelectNone"), (x + w - 104, "CarryDone")]:
+            button(ctx, Rect(left, bottom, 104, 32), KEYS[key])
     else:
-        ctx.gui_color = C_TEXT_GREY
-        ctx.label(s.contracted_by(2), "搜索…")
-    # 可选项列表
-    panel(ctx, RCOL_LIST, C_SECTION, C_SECTION_BORDER)
-    opts = state.get("options", [])
-    y = RCOL_LIST.y
-    for i, o in enumerate(opts):
-        row = Rect(RCOL_LIST.x, y, RCOL_LIST.width, OPT_ROW_H)
-        if o.get("added"):
-            ctx.font, ctx.anchor = GameFont.SMALL, TextAnchor.MIDDLE_LEFT
-            ctx.gui_color = C_TEXT_DIM
-            ctx.label(Rect(row.x + 34, row.y, 160, row.height), o["name"])
-            ctx.font = GameFont.TINY
-            ctx.anchor = TextAnchor.MIDDLE_RIGHT
-            ctx.label(Rect(row.x + 32, row.y, RCOL_LIST.width - 40, row.height), "已添加")
-        else:
-            if o.get("checked"):
-                ctx.draw_texture(row, ctx.solid_tex(C_HOVER), color=C_HOVER)
-            elif i % 2 == 1:
-                ctx.draw_texture(row, ctx.solid_tex(C_LIGHT_HIGHLIGHT), color=C_LIGHT_HIGHLIGHT)
-            checkbox(ctx, Rect(row.x + 8, row.y + 6, 18, 18), o.get("checked", False))
-            ctx.font, ctx.anchor, ctx.gui_color = GameFont.SMALL, TextAnchor.MIDDLE_LEFT, C_TEXT
-            ctx.label(Rect(row.x + 34, row.y, 200, row.height), o["name"])
-        y += OPT_ROW_H
-    # 底部
-    ctx.font, ctx.anchor, ctx.gui_color = GameFont.SMALL, TextAnchor.MIDDLE_LEFT, C_TEXT_GREY
-    ctx.label(RCOL_SEL_LBL, state.get("selected_label", "已选 0 项"))
-    button(ctx, RCOL_ADD_BTN, state.get("add_btn_label", "添加所选"))
+        button(ctx, Rect(x, bottom, 120, 32), KEYS["CarryShowHome" if offset else "CarryShowItems"])
+        key = "CarryLiveHint" if offset or state.get("query") else "CarryBrowseHint"
+        label(ctx, Rect(x + 128, bottom, w - 128, 32), KEYS[key], GREY, RIGHT)
 
 
-def draw_frame(state: dict) -> IMGUIContext:
-    ctx = IMGUIContext(WIN_W, WIN_H, scale=state.get("scale", 1.0))
-    # 窗口底
-    ctx.draw_texture(Rect(0, 0, WIN_W, WIN_H), ctx.solid_tex(C_WIN_BG), color=C_WIN_BG)
-    border(ctx, Rect(0, 0, WIN_W, WIN_H), C_WIN_BORDER, thick=2)
-    # 标题 / 提示
-    ctx.font, ctx.anchor, ctx.gui_color = GameFont.MEDIUM, TextAnchor.UPPER_LEFT, C_TEXT
-    ctx.label(TITLE, "管理携带方案")
-    ctx.font, ctx.gui_color = GameFont.TINY, C_TEXT_GREY
-    ctx.label(TIP, "为殖民地配置通用携带清单，在「分配」页签中指派给小人。数量单位「份」≠「个」：1份=普通小人一顿的量")
-    # 左侧：可用方案
-    ctx.font, ctx.anchor, ctx.gui_color = GameFont.MEDIUM, TextAnchor.MIDDLE_LEFT, C_TEXT
-    ctx.label(LEFT_HEADER, "可用方案")
-    draw_policy_list(ctx, state)
-    # 右侧：方案名 + 4 个操作按钮
-    name = state.get("policy_name", "默认携带方案")
-    ctx.font = GameFont.MEDIUM
-    ctx.gui_color = C_TEXT
-    ctx.label(Rect(RIGHT_X0, 64, 560, 32), name)
-    ctx.gui_color = C_TEXT_GREY
-    ctx.font = GameFont.SMALL
-    ctx.label(Rect(RIGHT_X0 + 250, 64, 300, 32), " (默认)")
-    bx = WIN_W - MARGIN - ICON_BTN
-    for glyph, hint in (("★", "默认"), ("改", "重命名"), ("▣", "复制"), ("×", "删除")):
-        r = Rect(bx, 64, ICON_BTN, ICON_BTN)
-        ctx.draw_texture(r, ctx.solid_tex(C_BTN_BG), color=C_BTN_BG)
-        border(ctx, r, Color(0, 0, 0))
-        ctx.font, ctx.anchor, ctx.gui_color = GameFont.SMALL, TextAnchor.MIDDLE_CENTER, C_TEXT
-        ctx.label(r, glyph)
-        bx -= ICON_BTN + 10
-    # 双栏内容
-    draw_entries(ctx, state)
-    draw_options(ctx, state)
-    # 关闭
-    button(ctx, CLOSE, "关闭")
+def draw_frame(state):
+    width, height = state.get("size", (WIN_W, WIN_H))
+    ctx = IMGUIContext(width, height, scale=state.get("scale", 1.0))
+    panel(ctx, Rect(0, 0, width, height), BACKGROUND)
+    label(ctx, Rect(MARGIN, 18, width - 36, 32), KEYS["CarryPolicyTitle"], font=GameFont.MEDIUM)
+    label(ctx, Rect(MARGIN, 50, width - 36, 24), KEYS["CarryPolicyTip"])
+    label(ctx, Rect(MARGIN, 92, 200, 32), "可用的方案", font=GameFont.MEDIUM)
+    panel(ctx, Rect(MARGIN, 128, 200, height - 230))
+    fill(ctx, Rect(MARGIN + 1, 129, 198, 31), ACTIVE)
+    label(ctx, Rect(MARGIN + 10, 128, 180, 32), "默认携带方案*")
+    button(ctx, Rect(MARGIN + 10, height - 152, 180, 40), "新的…")
+    panel(ctx, Rect(MARGIN + 26, height - 92, 174, 24), BACKGROUND)
+    start = MARGIN + 210
+    label(ctx, Rect(start, 92, 365, 32), "默认携带方案 (默认)", font=GameFont.MEDIUM)
+    for i, icon_name in enumerate(("删", "复", "改")):
+        label(ctx, Rect(width - MARGIN - 32 - 42 * i, 92, 32, 32), icon_name, GREY, CENTER)
+    space = width - MARGIN - start - GAP
+    left = min(455, int(space * .51))
+    draw_entries(ctx, Rect(start, 128, left, height - 196), state)
+    draw_picker(ctx, Rect(start + left + GAP, 128, space - left, height - 196), state)
+    button(ctx, Rect((width - 120) / 2, height - 55, 120, 40), "关闭")
     return ctx
 
 
-# ---------- 各状态 ----------
-POLICIES = [("默认携带方案", True), ("远行", False), ("战斗", False)]
-OPTS_FOOD = [
-    {"name": "简单食物", "checked": False},
-    {"name": "营养膏", "checked": False},
-    {"name": "牛奶", "checked": False, "added": True},
-    {"name": "奢华食物", "checked": False},
-    {"name": "精致食物", "checked": False},
-    {"name": "生存饲料", "checked": False},
-    {"name": "干肉", "checked": False},
-    {"name": "腊肉", "checked": False},
-    {"name": "玉米(生)", "checked": False},
-    {"name": "稻米(生)", "checked": False, "added": True},
-    {"name": "草莓(生)", "checked": False},
-]
-ENTRIES_FULL = [
-    {"icon": "饭", "name": "简单食物", "count": "1", "hint": "≈1件"},
-    {"icon": "膏", "name": "营养膏", "count": "1", "hint": "≈1件"},
-    {"icon": "奶", "name": "牛奶", "count": "1", "hint": "≈18件"},
-    {"icon": "米", "name": "稻米(生)", "count": "2", "hint": "≈40件"},
-    {"icon": "草", "name": "草药", "count": "5", "hint": "件"},
-]
-
+HOME = ["常用类别", ("食物", 171, True), ("烹饪食品", 9, False), ("医疗药品", 3, "partial"),
+        ("药物与成瘾品", 20, False), ("制成品", 83, False), "其他类别", ("原材料", 20, False),
+        ("块堆", 8, False), ("武器", 77, False), ("物品", 185, False), ("衣物", 111, False)]
+ENTRIES = [("任意食物", "2", "份", "171/171"), ("任意药品", "3", "件", "2/3"), ("草药", "1", "件", None)]
+MEDS = ["勾选允许的物品 · 3 种", ("医药", None, True), ("草药", None, True), ("闪耀世界医药", None, False)]
 STATES = {
-    "1_empty": dict(
-        policies=POLICIES, selected_policy=0, policy_name="默认携带方案",
-        entries=[], options=OPTS_FOOD, selected_label="已选 0 项"),
-    "2_added": dict(
-        policies=POLICIES, selected_policy=0, policy_name="默认携带方案",
-        entries=ENTRIES_FULL,
-        options=[dict(o) for o in OPTS_FOOD],
-        selected_label="已选 2 项"),
-    "3_editing": dict(
-        policies=POLICIES, selected_policy=0, policy_name="默认携带方案",
-        entries=[dict(e) for e in ENTRIES_FULL],
-        options=[dict(o) for o in OPTS_FOOD],
-        editing_entry=3, edit_buffer="2.5",
-        selected_label="已选 2 项"),
-    "4_search": dict(
-        policies=POLICIES, selected_policy=0, policy_name="默认携带方案",
-        entries=[dict(e) for e in ENTRIES_FULL],
-        search_text="营",
-        options=[
-            {"name": "营养膏", "checked": True},
-            {"name": "营养膏机", "checked": False, "added": False},
-        ],
-        selected_label="已选 1 项"),
+    "1_empty": dict(rows=[r if isinstance(r, str) else (*r[:2], False) for r in HOME]),
+    "2_added": dict(entries=ENTRIES, rows=HOME),
+    "3_editing": dict(entries=ENTRIES, editing=1, rows=MEDS),
+    "4_search": dict(entries=ENTRIES, query="药", rows=["类别", ("医疗药品", 3, "partial"),
+                    ("药物与成瘾品", 20, False), "单独携带 · 3 种", ("医药", None, False), ("草药", None, True), MEDS[3]]),
+    "5_empty_search": dict(entries=ENTRIES, query="不存在的物品", rows=[]),
+    "6_compact": dict(entries=ENTRIES, editing=1, rows=MEDS, size=(1000, 744)),
+    "7_subcategory": dict(entries=ENTRIES, folder=True, rows=[("任意食物", None, True), "子类别",
+                         ("烹饪食品", 9, False), ("生食", 156, False), "单独携带 · 171 种", ("三文鱼", None, False)]),
 }
-# 2_added：右栏勾选简单食物/营养膏
-STATES["2_added"]["options"][0]["checked"] = True
-STATES["2_added"]["options"][1]["checked"] = True
-STATES["3_editing"]["options"][0]["checked"] = True
-STATES["3_editing"]["options"][1]["checked"] = True
 
 if __name__ == "__main__":
     out = Path(__file__).parent / "out"
     out.mkdir(exist_ok=True)
-    for name, st in STATES.items():
-        draw_frame(st).save(out / f"{name}.png")
-    # 2x 放大检查细节
-    z = dict(STATES["2_added"], scale=2.0)
-    draw_frame(z).save(out / "2_added_2x.png")
-    print("saved:", *(p.name for p in sorted(out.glob("*.png"))))
+    for name, state in STATES.items():
+        draw_frame(state).save(out / f"{name}.png")
+    draw_frame(dict(STATES["2_added"], scale=2.0)).save(out / "2_added_2x.png")

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using _CarryPolicy;
@@ -32,6 +33,10 @@ foreach (var input in new[] { (count: -1f, expected: 0), (count: 0f, expected: 0
 }
 Require(CarryPolicyUtility.TargetCount(null, null) == 0 && CarryPolicyUtility.BaselineTargetCount(new CarryPolicyEntry { count = 2 }) == 0 &&
     Math.Abs(CarryPolicyUtility.NutritionPerPortion(null) - 0.9f) < 0.0001f, "Actual missing-entry/Def/Pawn boundaries are defined.");
+var nonFoodRestockEntry = new CarryPolicyEntry { thing = a, count = 5 };
+Require(CarryPolicyUtility.NeedsFullMapRestock(nonFoodRestockEntry, null, 0), "Depleted non-food item triggers full-map restock.");
+Require(!CarryPolicyUtility.NeedsFullMapRestock(nonFoodRestockEntry, null, 1) && !CarryPolicyUtility.NeedsFullMapRestock(nonFoodRestockEntry, null, 4),
+    "Non-empty non-food item uses nearby partial restock distance.");
 
 // Cross-save settings CRUD + Option B delete-last recreation
 var settings = new CarryPolicySettings();
@@ -49,6 +54,8 @@ Require(settings.TryDelete(sDefault).Accepted && settings.defaultPolicies.Count 
 
 // Cross-save settings Scribe round-trip (preserving loaded & unloaded defs across passes)
 var saveSettings = new CarryPolicySettings();
+Require(saveSettings.partialRestockDistance == CarryPolicySettings.DefaultPartialRestockDistance, "Default partial restock distance matches constant.");
+saveSettings.partialRestockDistance = 35;
 var p1 = saveSettings.MakeNewPolicy();
 p1.label = "Starter";
 p1.entries.Add(new CarryPolicyEntry { thing = a, count = 4 });
@@ -57,8 +64,7 @@ var p2 = saveSettings.MakeNewPolicy();
 p2.label = "Expedition";
 p2.entries.Add(new CarryPolicyEntry { thing = b, count = 7 });
 
-string tmpPath = "/tmp/opencode/carrypolicy_settings_roundtrip.xml";
-Directory.CreateDirectory(Path.GetDirectoryName(tmpPath)!);
+string tmpPath = Path.Combine(Path.GetTempPath(), $"carrypolicy_{Guid.NewGuid():N}.xml");
 ModSettings boxedSettings = saveSettings;
 Scribe.saver.InitSaving(tmpPath, "SettingsBlock");
 try
@@ -81,6 +87,18 @@ finally
     Scribe.loader.FinalizeLoading();
 }
 Require(loadedSettings != null && loadedSettings.defaultPolicies.Count == 2, "Settings Scribe round-trip restores all cross-save policies.");
+Require(loadedSettings.partialRestockDistance == 35, "Settings Scribe round-trip restores partialRestockDistance.");
+// Out-of-range partialRestockDistance clamps on load
+var clampSettings = new CarryPolicySettings { partialRestockDistance = 999 };
+ModSettings boxedClamp = clampSettings;
+Scribe.saver.InitSaving(tmpPath, "SettingsBlock");
+try { Scribe_Deep.Look(ref boxedClamp, "ModSettings"); }
+finally { Scribe.saver.FinalizeSaving(); }
+CarryPolicySettings loadedClamp = null;
+Scribe.loader.InitLoading(tmpPath);
+try { Scribe_Deep.Look(ref loadedClamp, "ModSettings"); }
+finally { Scribe.loader.FinalizeLoading(); }
+Require(loadedClamp != null && loadedClamp.partialRestockDistance == CarryPolicySettings.MaxPartialRestockDistance, "Out-of-range partialRestockDistance clamps on PostLoadInit.");
 Require(loadedSettings.defaultPolicies[0].label == "Starter" && loadedSettings.defaultPolicies[0].entries.Count == 2, "Starter policy entries round-trip.");
 Require(loadedSettings.defaultPolicies[0].entries[0].thing == a && loadedSettings.defaultPolicies[0].entries[0].unloadedDefName == null && loadedSettings.defaultPolicies[0].entries[0].count == 4f, "Loaded ThingDef restores cleanly.");
 Require(loadedSettings.defaultPolicies[0].entries[1].thing == null && loadedSettings.defaultPolicies[0].entries[1].unloadedDefName == "Missing_Food_Def" && Math.Abs(loadedSettings.defaultPolicies[0].entries[1].count - 1.5f) < 0.001f, "Unloaded ThingDef defName and count are preserved silently.");
@@ -106,5 +124,74 @@ legacy.label = "LegacySavePolicy";
 existingSaveWithDataDb.StartedNewGame();
 Require(existingSaveWithDataDb.policies.Count == 1 && existingSaveWithDataDb.DefaultCarryPolicy() == legacy, "Database with existing policies is never overwritten.");
 
-Console.WriteLine("PASS actual CarryPolicy data, cross-save settings round-trip, new-game vs existing-save isolation, unloaded-def preservation, and Option B deletion checks");
+// Category records use a different key, even when the defName collides with an item.
+var category = new ThingCategoryDef { defName = a.defName };
+var child = new ThingCategoryDef { defName = "Unit_Subcategory", parent = category };
+DefDatabase<ThingCategoryDef>.Add(category);
+DefDatabase<ThingCategoryDef>.Add(child);
+foreach (ThingDef item in new[] { a, b })
+{
+    item.thingClass = typeof(Thing);
+    item.category = ThingCategory.Item;
+    item.alwaysHaulable = true;
+    item.thingCategories = new List<ThingCategoryDef> { child };
+}
+var grouped = new CarryPolicyEntry { category = category, count = 4, excluded = new HashSet<string> { b.defName }, countBuffer = "4" };
+Require(grouped.Matches(a) && !grouped.Matches(b) && !grouped.Matches(null), "Categories include descendants and honor per-item exclusions.");
+var future = new ThingDef { defName = "FutureMod", category = ThingCategory.Item, alwaysHaulable = true,
+    thingClass = typeof(Thing), thingCategories = new List<ThingCategoryDef> { child } };
+Require(grouped.Matches(future), "A new modded item is included without regenerating a saved list.");
+future.thingClass = typeof(Corpse);
+Require(!grouped.Matches(future), "Category selection cannot introduce corpses.");
+future.thingClass = typeof(Thing);
+future.category = ThingCategory.Building;
+Require(!grouped.Matches(future), "Category selection cannot introduce buildings.");
+
+var combined = new CarryPolicy { id = 42, label = "Mixed" };
+combined.entries.Add(new CarryPolicyEntry { thing = a, count = 2 });
+combined.entries.Add(grouped);
+var duplicate = new CarryPolicy();
+duplicate.CopyFrom(combined);
+duplicate[1].excluded.Clear();
+Require(!combined[1].Matches(b) && duplicate[1].Matches(b) && duplicate[1].countBuffer == null,
+    "CopyFrom clones exclusions without leaking live edit state.");
+var restored = RoundTrip(combined);
+Require(restored.Count == 2 && restored[0].thing == a && restored[0].category == null &&
+    restored[1].category == category && restored[1].thing == null && restored[1].count == 4 && !restored[1].Matches(b),
+    "Real per-save Scribe preserves both the legacy single-item key and the category key.");
+
+combined.entries.Add(new CarryPolicyEntry { unloadedCategoryName = "Missing_Group", count = 7, excluded = new HashSet<string> { "OptionalItem" } });
+var templates = new CarryPolicySettings();
+templates.defaultPolicies.Add(combined);
+var stored = RoundTrip(templates);
+Require(stored.defaultPolicies[0][2].unloadedCategoryName == "Missing_Group" && stored.defaultPolicies[0][2].Target == null &&
+    stored.defaultPolicies[0][2].excluded.Contains("OptionalItem"), "Unloaded category and its exceptions survive cross-save Scribe.");
+CarryPolicyDatabase.CrossSavePoliciesProvider = () => stored.defaultPolicies;
+var db2 = new CarryPolicyDatabase();
+db2.StartedNewGame();
+var imported = db2.DefaultCarryPolicy();
+Require(imported.Count == 2 && imported[1].category == category && !imported[1].Matches(b),
+    "New-game import keeps loaded categories and skips unloaded groups.");
+imported[1].excluded.Clear();
+Require(!stored.defaultPolicies[0][1].Matches(b), "New-game filters are independent of the template.");
+var returning = new ThingCategoryDef { defName = "Missing_Group" };
+DefDatabase<ThingCategoryDef>.Add(returning);
+var reenabled = RoundTrip(stored).defaultPolicies[0][2];
+Require(reenabled.category == returning && reenabled.unloadedCategoryName == null && reenabled.count == 7 &&
+    reenabled.excluded.Contains("OptionalItem"), "Re-enabling a mod resolves a missing category and all of its settings.");
+File.Delete(tmpPath);
+Console.WriteLine("PASS carry data, category membership/exclusions, per-save and cross-save Scribe, independent templates, unloaded defs and categories");
+
+T RoundTrip<T>(T value) where T : class, IExposable
+{
+    Scribe.saver.InitSaving(tmpPath, "SettingsBlock");
+    try { Scribe_Deep.Look(ref value, "Value"); }
+    finally { Scribe.saver.FinalizeSaving(); }
+    T loaded = null;
+    Scribe.loader.InitLoading(tmpPath);
+    try { Scribe_Deep.Look(ref loaded, "Value"); }
+    finally { Scribe.loader.FinalizeLoading(); }
+    return loaded;
+}
+
 static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }

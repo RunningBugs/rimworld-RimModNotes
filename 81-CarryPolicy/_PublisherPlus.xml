@@ -1,10 +1,23 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Configuration>
   <Excluded>
+    <exclude>.build</exclude>
+    <exclude>.git</exclude>
+    <exclude>.venv</exclude>
+    <exclude>.vs</exclude>
+    <exclude>.pytest_cache</exclude>
+    <exclude>__pycache__</exclude>
     <exclude>.zcode</exclude>
-    <exclude>1.6/Source/obj</exclude>
-    <exclude>1.7/Source/obj</exclude>
-    <exclude>sim/__pycache__</exclude>
+    <exclude>1.6/Source</exclude>
+    <exclude>1.7/Source</exclude>
+    <exclude>1.6/Assemblies/CarryPolicy.pdb</exclude>
+    <exclude>1.7/Assemblies/CarryPolicy.pdb</exclude>
+    <exclude>1.7/Assemblies/CarryPolicy.deps.json</exclude>
+    <exclude>AGENTS.md</exclude>
+    <exclude>README.md</exclude>
+    <exclude>UPGRADE-1.7.md</exclude>
+    <exclude>dist</exclude>
+    <exclude>sim</exclude>
     <exclude>Tests</exclude>
   </Excluded>
 </Configuration>

@@ -14,7 +14,9 @@
 
 功能：
 
-原版风格的策略管理界面：支持创建、复制、重命名和设置默认策略。左侧为策略列表，右侧为双栏编辑器（携带列表 + 可选择物品），支持按类别浏览、搜索和多选。
+左侧管理方案，中间设置数量，右侧直接勾选整类或单品。可以搜索类别、物品或模组，点击箭头查看子类别和单品。
+勾选「医疗药品」并设为 3 件时，草药 1 件加医药 2 件就能达标。点击清单里的「筛选」可排除不想带的品种。「任意食物」按总营养计算，只想带做好的饭菜可勾选「烹饪食品」。
+支持新建、复制、重命名和设置默认方案，也可以在模组设置中为新存档预设携带方案。
 任何能够放入殖民者物品栏的物品都可以设置为随身携带：食物、营养膏、牛奶、药物、医疗用品、资源等。
 营养膏会直接从营养膏分配机获取（每次获取一份）。
 食物数量以份数计算：一份相当于普通成年殖民者一顿饭的食量（0.9 营养值，约可维持 13.5 小时）。饥饿速度更快的殖民者（例如模组种族、基因效果等）会自动按比例携带更多食物。
@@ -33,7 +35,9 @@ Configure named carry policies (like vanilla drug policies) that specify which i
 
 Features:
 
-- Vanilla-style policy management dialog: create / duplicate / rename / default policies, left list + right two-column editor (carry list and pickable items with category browsing, search and multi-select).
+- Check a category or an item on the right and set its amount in the carry list. Search by category, item or mod and use the arrows to browse subcategories.
+- Each category shares one total. Three medicines can be one herbal and two industrial. Use Filter to exclude individual items. Any food combines nutrition across stacks. Choose Meals for prepared food only.
+- Create, duplicate and rename policies, choose a default or set up templates for new saves in the mod settings.
 - Anything that can enter a pawn inventory can be carried: meals, nutrient paste, milk, drugs, medicine, resources...
 - Nutrient paste is fetched from paste dispensers (one meal per trip).
 - Food amounts are measured in portions: one portion is what an average adult eats in one meal (0.9 nutrition, about 13.5 hours). Pawns with faster hunger (modded races, genes...) automatically carry proportionally more items.

@@ -14,8 +14,7 @@ namespace _CarryPolicy;
 // 方案保留物品（如营养膏）时直接退出，导致穿梭机返程时所有货物都留在小人背包里；
 // 同时 Pawn_InventoryTracker.UnloadEverything 的 setter 也会因为
 // HasAnyUnloadableThing == false 而无法置位，小人落地后永远背着全部货物不卸。
-// 正确做法是在原版保留规则（成瘾品方案、库存常备、打包食物）之上，按 def 叠加
-// 携带方案的保留配额（取两者最大值），再完整扫描出第一件真正可卸载的物品。
+// 对原版允许卸掉的数量再检查单品与整类下限，继续扫描到第一件真正可卸载的物品。
 [HarmonyPatch(typeof(Pawn_InventoryTracker), "FirstUnloadableThing", MethodType.Getter)]
 public static class Patch_Pawn_InventoryTracker_FirstUnloadableThing
 {
@@ -30,7 +29,7 @@ public static class Patch_Pawn_InventoryTracker_FirstUnloadableThing
 	}
 
 	// 与原版 Pawn_InventoryTracker.FirstUnloadableThing 逻辑一致，
-	// 仅额外把携带方案的目标件数合并进保留清单（tmpItemsToKeep 的本地化等价物）。
+	// 保留原版库存规则，最后再限制实际可卸件数。
 	private static ThingCount GetFirstUnloadableThing(Pawn_InventoryTracker tracker)
 	{
 		Pawn pawn = tracker.pawn;
@@ -56,25 +55,10 @@ public static class Patch_Pawn_InventoryTracker_FirstUnloadableThing
 		{
 			foreach (InventoryStockEntry value in inventoryStock.stockEntries.Values)
 			{
-				itemsToKeep.Add(new ThingDefCount(value.thingDef, value.count));
+				MergeKeep(itemsToKeep, value.thingDef, value.count);
 			}
 		}
 		CarryPolicy carryPolicy = CarryPolicyUtility.CurrentPolicyFor(pawn);
-		if (carryPolicy != null)
-		{
-			foreach (CarryPolicyEntry entry in carryPolicy.entries)
-			{
-				if (entry?.thing == null)
-				{
-					continue;
-				}
-				int target = CarryPolicyUtility.TargetCount(entry, pawn);
-				if (target > 0)
-				{
-					MergeKeep(itemsToKeep, entry.thing, target);
-				}
-			}
-		}
 		foreach (Thing item in innerContainer)
 		{
 			int num = -1;
@@ -114,15 +98,16 @@ public static class Patch_Pawn_InventoryTracker_FirstUnloadableThing
 					}
 				}
 			}
-			if (num < 0)
+			int reserved = num < 0 ? 0 : itemsToKeep[num].Count;
+			int free = CarryQuota.Removable(carryPolicy, pawn, item, item.stackCount - reserved);
+			if (free > 0)
 			{
-				return new ThingCount(item, item.stackCount);
+				return new ThingCount(item, free);
 			}
-			if (item.stackCount > itemsToKeep[num].Count)
+			if (num >= 0)
 			{
-				return new ThingCount(item, item.stackCount - itemsToKeep[num].Count);
+				itemsToKeep[num] = new ThingDefCount(item.def, Mathf.Max(0, reserved - item.stackCount));
 			}
-			itemsToKeep[num] = new ThingDefCount(itemsToKeep[num].ThingDef, itemsToKeep[num].Count - item.stackCount);
 		}
 		return default(ThingCount);
 	}
@@ -153,17 +138,12 @@ public static class Patch_JobGiver_DropUnusedInventory_Drop
 {
 	public static bool Prefix(Pawn pawn, Thing thing)
 	{
-		CarryPolicyEntry entry = CarryPolicyUtility.CurrentPolicyFor(pawn)?.EntryFor(thing.def);
-		if (entry == null || entry.count <= 0f)
+		int free = CarryQuota.Removable(CarryPolicyUtility.CurrentPolicyFor(pawn), pawn, thing, thing.stackCount);
+		if (free == thing.stackCount) return true;
+		if (free > 0)
 		{
-			return true;
+			pawn.inventory.innerContainer.TryDrop(thing, pawn.Position, pawn.Map, ThingPlaceMode.Near, free, out _);
 		}
-		int num = pawn.inventory.Count(thing.def) - CarryPolicyUtility.TargetCount(entry, pawn);
-		if (num <= 0)
-		{
-			return false;
-		}
-		pawn.inventory.innerContainer.TryDrop(thing, pawn.Position, pawn.Map, ThingPlaceMode.Near, Mathf.Min(num, thing.stackCount), out var _);
 		return false;
 	}
 }

@@ -11,6 +11,11 @@ public class CarryPolicyEntry : IExposable
 {
 	public ThingDef thing;
 
+	// 单品和整类二选一。类别只记录例外，新装模组的同类物品会自动参与。
+	public ThingCategoryDef category;
+
+	public HashSet<string> excluded;
+
 	// 食物：份数（1 份 = 普通成人一顿的量）；其他物品：件数。
 	public float count;
 
@@ -20,11 +25,49 @@ public class CarryPolicyEntry : IExposable
 	// 跨存档配置中当前未加载 Mod 的物品 defName（仅跨存档 ModSettings 使用）
 	public string unloadedDefName;
 
-	public bool IsFood => thing != null && thing.IsNutritionGivingIngestible;
+	public string unloadedCategoryName;
+
+	public Def Target => (Def)thing ?? category;
+
+	public bool IsFood => thing != null ? thing.IsNutritionGivingIngestible : IsFoodCategory(category);
+
+	public static bool IsFoodCategory(ThingCategoryDef category)
+	{
+		for (var c = category; c != null; c = c.parent)
+		{
+			if (c == ThingCategoryDefOf.Foods) return true;
+		}
+		return false;
+	}
+
+	public bool Matches(ThingDef def)
+	{
+		if (thing != null) return def == thing;
+		return category != null && CarryPolicyUtility.Selectable(def) && def.IsWithinCategory(category)
+			&& (!IsFood || def.IsNutritionGivingIngestible) && excluded?.Contains(def.defName) != true;
+	}
+
+	public CarryPolicyEntry Copy()
+	{
+		return new CarryPolicyEntry
+		{
+			thing = thing,
+			category = category,
+			unloadedDefName = unloadedDefName,
+			unloadedCategoryName = unloadedCategoryName,
+			excluded = excluded == null ? null : new HashSet<string>(excluded),
+			count = count
+		};
+	}
 
 	public void ExposeData()
 	{
 		Scribe_Defs.Look(ref thing, "thing");
+		Scribe_Defs.Look(ref category, "category");
+		if (category != null)
+		{
+			Scribe_Collections.Look(ref excluded, "excluded", LookMode.Value);
+		}
 		Scribe_Values.Look(ref count, "count", 1f);
 	}
 }
@@ -52,10 +95,11 @@ public class CarryPolicy : Policy
 	{
 		base.ExposeData();
 		Scribe_Collections.Look(ref entries, "entries", LookMode.Deep);
-		// 读档后清掉 def 已缺失的条目（如退订了对应 Mod），否则管理弹窗访问 entry.thing 会 NRE
+		// 旧存档只有 thing。整类条目的 thing 为空，不能当作缺失物品清掉。
 		if (Scribe.mode == LoadSaveMode.PostLoadInit)
 		{
-			entries.RemoveAll((CarryPolicyEntry e) => e?.thing == null);
+			entries ??= new List<CarryPolicyEntry>();
+			entries.RemoveAll(e => e?.Target == null);
 		}
 	}
 
@@ -65,12 +109,7 @@ public class CarryPolicy : Policy
 		{
 			return;
 		}
-		entries = carryPolicy.entries.Select(e => new CarryPolicyEntry
-		{
-			thing = e.thing,
-			unloadedDefName = e.unloadedDefName,
-			count = e.count
-		}).ToList();
+		entries = carryPolicy.entries.Select(e => e.Copy()).ToList();
 	}
 }
 
@@ -161,13 +200,9 @@ public class CarryPolicyDatabase : GameComponent
 			}
 			foreach (CarryPolicyEntry entry in template.entries)
 			{
-				if (entry?.thing != null)
+				if (entry?.Target != null)
 				{
-					copy.entries.Add(new CarryPolicyEntry
-					{
-						thing = entry.thing,
-						count = entry.count
-					});
+					copy.entries.Add(entry.Copy());
 				}
 			}
 		}
@@ -326,6 +361,24 @@ public static class CarryPolicyUtility
 			num = 0.05f;
 		}
 		return num;
+	}
+
+	// 食物：低于半份（或配置不足 1 份时低于一半配置量）视为近乎耗尽，允许全图补货；
+	// 非食物：数量归零时允许全图补货。仍有余量时只在顺路半径内补满。
+	public static bool NeedsFullMapRestock(CarryPolicyEntry entry, Pawn pawn, int currentCount)
+	{
+		if (currentCount <= 0)
+		{
+			return true;
+		}
+		if (entry?.thing == null || !entry.IsFood)
+		{
+			return false;
+		}
+		float fullMapPortions = Mathf.Min(0.5f, Mathf.Max(0f, entry.count) * 0.5f);
+		float thresholdNutrition = NutritionPerPortion(pawn) * fullMapPortions;
+		float currentNutrition = currentCount * ItemNutrition(entry.thing);
+		return currentNutrition + 0.0001f < thresholdNutrition;
 	}
 
 	// 可选范围：能进背包的物品（Item 类别 + 可搬运；排除尸体）
